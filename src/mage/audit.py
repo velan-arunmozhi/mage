@@ -8,6 +8,7 @@ from pathlib import Path
 import random
 
 from mage import anchors, store
+from mage.vocab import CURRENT
 
 
 def snippet(root, evidence):
@@ -21,7 +22,7 @@ def run(root, sample, seed=None):
     if sample < 0:
         raise ValueError("--sample must be zero or more")
     docs = store.load_models(root)
-    current = sorted((c for doc in docs.values() for c in doc["claims"] if c["status"] == "current"),
+    current = sorted((c for c in store.all_claims(docs) if c["status"] == CURRENT),
                      key=lambda c: c["id"])
     if seed is None:
         seed = random.SystemRandom().randrange(2 ** 31)

@@ -3,7 +3,6 @@
 import argparse
 import json
 from pathlib import Path
-import subprocess
 import sys
 
 from mage import anchors, audit, init, proposals, render, status, store
@@ -68,9 +67,9 @@ def cmd_reject(args, root):
 
 def cmd_init(args, root):
     if not args.root and not (root / ".mage").is_dir():
-        top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=root, capture_output=True, text=True)
-        if top.returncode == 0:
-            root = Path(top.stdout.strip())
+        top = anchors.git(root, "rev-parse", "--show-toplevel")
+        if top:
+            root = Path(top.strip())
     emit(init.run(root))
     return 0
 
@@ -105,59 +104,59 @@ def build_parser():
     parser = argparse.ArgumentParser(prog="mage", description=__doc__, epilog=EPILOG)
     parser.add_argument("--root", type=Path, help="Repository root (default: nearest ancestor with .mage/)")
     sub = parser.add_subparsers(dest="command", required=True)
-    initialize = sub.add_parser("init", help="Set up mage in this repository: .mage/, skills and agent instructions (safe to re-run)",
+    init_parser = sub.add_parser("init", help="Set up mage in this repository: .mage/, skills and agent instructions (safe to re-run)",
                                 epilog="example: mage init")
-    initialize.set_defaults(run=cmd_init)
-    anchor = sub.add_parser("anchor", help="Emit an evidence object for a line range",
+    init_parser.set_defaults(run=cmd_init)
+    anchor_parser = sub.add_parser("anchor", help="Emit an evidence object for a line range",
                             epilog="example: mage anchor src/api.py:10-14 --symbol handler")
-    anchor.add_argument("spec", help="<path>:<start>-<end> (1-based, inclusive)")
-    anchor.add_argument("--symbol", help="Optional symbol name the range covers")
-    anchor.set_defaults(run=cmd_anchor)
-    st = sub.add_parser("status", help="Check claim anchors against the code, re-point moved ones, mark stale ones",
+    anchor_parser.add_argument("spec", help="<path>:<start>-<end> (1-based, inclusive)")
+    anchor_parser.add_argument("--symbol", help="Optional symbol name the range covers")
+    anchor_parser.set_defaults(run=cmd_anchor)
+    status_parser = sub.add_parser("status", help="Check claim anchors against the code, re-point moved ones, mark stale ones",
                         epilog="example: mage status --since HEAD~1 --strict --json")
-    st.add_argument("--since", metavar="REV", help="Only claims anchored in files changed since REV (includes uncommitted changes)")
-    st.add_argument("--paths", nargs="+", metavar="PATH", help="Only claims anchored under these files or directories")
-    st.add_argument("--strict", action="store_true", help="Also fail (exit 1) when an anchor had to be re-pointed (it moved), because the committed model is then out of date; plain status exits 1 for stale, broken, conflicting or pending")
-    st.add_argument("--json", action="store_true", help="Machine-readable output")
-    st.set_defaults(run=cmd_status)
-    validate = sub.add_parser("validate", help="Check every model file against the schema and claim ids for uniqueness",
+    status_parser.add_argument("--since", metavar="REV", help="Only claims anchored in files changed since REV (includes uncommitted changes)")
+    status_parser.add_argument("--paths", nargs="+", metavar="PATH", help="Only claims anchored under these files or directories")
+    status_parser.add_argument("--strict", action="store_true", help="Also fail (exit 1) when an anchor had to be re-pointed (it moved), because the committed model is then out of date; plain status exits 1 for stale, broken, conflicting or pending")
+    status_parser.add_argument("--json", action="store_true", help="Machine-readable output")
+    status_parser.set_defaults(run=cmd_status)
+    validate_parser = sub.add_parser("validate", help="Check every model file against the schema and claim ids for uniqueness",
                               epilog="example: mage validate")
-    validate.set_defaults(run=cmd_validate)
-    rend = sub.add_parser("render", help="Regenerate each model's Markdown view (.mage/<model>/README.md) from its JSON",
+    validate_parser.set_defaults(run=cmd_validate)
+    render_parser = sub.add_parser("render", help="Regenerate each model's Markdown view (.mage/<model>/README.md) from its JSON",
                           epilog="example: mage render --check")
-    rend.add_argument("--check", action="store_true", help="Write nothing; exit 1 if a committed view is missing or out of date")
-    rend.set_defaults(run=cmd_render)
-    aud = sub.add_parser("audit", help="Pick random current claims, with their code, for an agent to re-verify by reading",
+    render_parser.add_argument("--check", action="store_true", help="Write nothing; exit 1 if a committed view is missing or out of date")
+    render_parser.set_defaults(run=cmd_render)
+    audit_parser = sub.add_parser("audit", help="Pick random current claims, with their code, for an agent to re-verify by reading",
                          epilog="example: mage audit --sample 5 --seed 42")
-    aud.add_argument("--sample", type=int, required=True, metavar="N", help="How many current claims to pick")
-    aud.add_argument("--seed", type=int, help="Seed for a reproducible pick (reported in the output either way)")
-    aud.set_defaults(run=cmd_audit)
-    prop = sub.add_parser("propose", help="File a proposal to change an intended claim (rules change only through proposals), or list them",
+    audit_parser.add_argument("--sample", type=int, required=True, metavar="N", help="How many current claims to pick")
+    audit_parser.add_argument("--seed", type=int, help="Seed for a reproducible pick (reported in the output either way)")
+    audit_parser.set_defaults(run=cmd_audit)
+    propose_parser = sub.add_parser("propose", help="File a proposal to change an intended claim (rules change only through proposals), or list them",
                           epilog="examples:\n"
                                  "  mage propose --claim structural.api--IMPORTS--db --rationale 'db was split' "
                                  "--body '{\"source\":\"api\",\"target\":\"db-core\"}' --evidence src/api.py:3-3\n"
                                  "  mage propose --claim decision.refund-limit --retire --rationale 'policy withdrawn'\n"
                                  "  mage propose --list",
                           formatter_class=argparse.RawDescriptionHelpFormatter)
-    prop.add_argument("--claim", metavar="ID", help="Id of the existing intended claim to change")
-    prop.add_argument("--body", metavar="JSON", help="With --claim: the new body, as JSON")
-    prop.add_argument("--retire", action="store_true", help="With --claim: propose retiring the claim")
-    prop.add_argument("--add", metavar="JSON", help="Propose a new intended claim: JSON with id, model, kind, body (and optional notes)")
-    prop.add_argument("--rationale", help="Why the rule should change (required when filing)")
-    prop.add_argument("--evidence", nargs="+", metavar="PATH:START-END", help="Code the proposal rests on; becomes the claim's anchors if accepted")
-    prop.add_argument("--list", action="store_true", help="List open proposals instead of filing one")
-    prop.add_argument("--all", action="store_true", help="With --list: include accepted and rejected proposals")
-    prop.set_defaults(run=cmd_propose)
-    acc = sub.add_parser("accept", help="Accept a proposal: apply its change to the model and record the outcome",
+    propose_parser.add_argument("--claim", metavar="ID", help="Id of the existing intended claim to change")
+    propose_parser.add_argument("--body", metavar="JSON", help="With --claim: the new body, as JSON")
+    propose_parser.add_argument("--retire", action="store_true", help="With --claim: propose retiring the claim")
+    propose_parser.add_argument("--add", metavar="JSON", help="Propose a new intended claim: JSON with id, model, kind, body (and optional notes)")
+    propose_parser.add_argument("--rationale", help="Why the rule should change (required when filing)")
+    propose_parser.add_argument("--evidence", nargs="+", metavar="PATH:START-END", help="Code the proposal rests on; becomes the claim's anchors if accepted")
+    propose_parser.add_argument("--list", action="store_true", help="List open proposals instead of filing one")
+    propose_parser.add_argument("--all", action="store_true", help="With --list: include accepted and rejected proposals")
+    propose_parser.set_defaults(run=cmd_propose)
+    accept_parser = sub.add_parser("accept", help="Accept a proposal: apply its change to the model and record the outcome",
                          epilog="example: mage accept P0001 --reason 'agreed in review'")
-    acc.add_argument("id", help="Proposal id, for example P0001")
-    acc.add_argument("--reason", help="Optional note recorded with the decision")
-    acc.set_defaults(run=cmd_accept)
-    rej = sub.add_parser("reject", help="Reject a proposal and record why; the model is left unchanged",
+    accept_parser.add_argument("id", help="Proposal id, for example P0001")
+    accept_parser.add_argument("--reason", help="Optional note recorded with the decision")
+    accept_parser.set_defaults(run=cmd_accept)
+    reject_parser = sub.add_parser("reject", help="Reject a proposal and record why; the model is left unchanged",
                          epilog="example: mage reject P0001 --reason 'the rule still holds'")
-    rej.add_argument("id", help="Proposal id, for example P0001")
-    rej.add_argument("--reason", help="Why it was rejected (required)")
-    rej.set_defaults(run=cmd_reject)
+    reject_parser.add_argument("id", help="Proposal id, for example P0001")
+    reject_parser.add_argument("--reason", help="Why it was rejected (required)")
+    reject_parser.set_defaults(run=cmd_reject)
     return parser
 
 

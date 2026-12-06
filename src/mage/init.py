@@ -57,7 +57,7 @@ def run(root):
     created = []
     manifest = {"mage_version": __version__, "last_verified_rev": None,
                 "models": {name: {"coverage": "pending"} for name in MODELS}}
-    mage_dir = root / ".mage"
+    mage_dir = store.mage_dir(root)
     write_if_missing(mage_dir / "manifest.json", json.dumps(manifest, indent=2) + "\n", root, created)
     write_if_missing(mage_dir / "README.md", template("mage-readme.md"), root, created)
 

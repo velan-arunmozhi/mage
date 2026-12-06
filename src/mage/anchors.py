@@ -82,7 +82,7 @@ def locate(lines, evidence):
     return best + 1, best + size
 
 
-def check(root, evidence):
+def check_anchor(root, evidence):
     """Check one anchor. Returns {"result", and for moved: "path", "start_line", "end_line"}."""
     rel = evidence["path"]
     path = rel

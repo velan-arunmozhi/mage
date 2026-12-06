@@ -52,7 +52,7 @@ def view_text(doc):
 
 
 def write_view(root, name, doc):
-    path = Path(root) / ".mage" / name / "README.md"
+    path = store.mage_dir(root) / name / "README.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(view_text(doc))
 

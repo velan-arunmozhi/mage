@@ -5,6 +5,8 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
+from mage import anchors
+
 NON_MODEL_FILES = {"manifest.json"}
 
 
@@ -38,8 +40,25 @@ def save_json(path, doc):
     Path(path).write_text(json.dumps(doc, indent=2) + "\n")
 
 
+def mage_dir(root):
+    return Path(root) / ".mage"
+
+
+def model_path(root, name):
+    return mage_dir(root) / (name + ".json")
+
+
+def manifest_path(root):
+    return mage_dir(root) / "manifest.json"
+
+
+def all_claims(docs):
+    """Every claim of every model in `docs` (model name -> document)."""
+    return [claim for doc in docs.values() for claim in doc["claims"]]
+
+
 def model_files(root):
-    directory = Path(root) / ".mage"
+    directory = mage_dir(root)
     if not directory.is_dir():
         raise ValueError("No .mage/ directory found at " + str(root))
     return sorted(p for p in directory.glob("*.json") if p.name not in NON_MODEL_FILES)
@@ -72,28 +91,44 @@ def semantic_errors(doc, label, expected_model):
     return errors
 
 
+def document_errors(doc, name):
+    """Schema errors for one model document, else its semantic errors."""
+    label = name + ".json"
+    return schema_errors(doc, label, name) or semantic_errors(doc, label, name)
+
+
+def duplicate_id_errors(docs):
+    errors, seen = [], {}
+    for name, doc in docs.items():
+        for claim in doc["claims"]:
+            if claim["id"] in seen:
+                errors.append("Duplicate claim id %s in %s and %s" % (claim["id"], seen[claim["id"]] + ".json", name + ".json"))
+            seen[claim["id"]] = name
+    return errors
+
+
+def docs_errors(docs):
+    """All errors for already-loaded models (model name -> document), as `mage validate` finds them."""
+    errors = []
+    for name, doc in docs.items():
+        errors += document_errors(doc, name)
+    return errors + duplicate_id_errors(docs)
+
+
 def validate_all(root):
     """Return (errors, docs) where docs maps model name -> parsed document."""
-    errors, docs, seen = [], {}, {}
+    errors, docs = [], {}
     for path in model_files(root):
-        label, name = path.name, path.stem
         try:
             doc = load_json(path)
         except ValueError as error:
             errors.append(str(error))
             continue
-        problems = schema_errors(doc, label, name)
-        if not problems:
-            problems = semantic_errors(doc, label, name)
+        problems = document_errors(doc, path.stem)
         errors.extend(problems)
-        if problems:
-            continue
-        docs[name] = doc
-        for claim in doc["claims"]:
-            if claim["id"] in seen:
-                errors.append("Duplicate claim id %s in %s and %s" % (claim["id"], seen[claim["id"]], label))
-            seen[claim["id"]] = label
-    return errors, docs
+        if not problems:
+            docs[path.stem] = doc
+    return errors + duplicate_id_errors(docs), docs
 
 
 def load_models(root):
@@ -105,10 +140,21 @@ def load_models(root):
 
 
 def load_manifest(root):
-    path = Path(root) / ".mage" / "manifest.json"
+    path = manifest_path(root)
     if not path.exists():
         return {"models": {}}
     doc = load_json(path)
     if not isinstance(doc, dict) or not isinstance(doc.get("models", {}), dict):
         raise ValueError("%s: manifest must be an object with a models object" % path)
     return doc
+
+
+def committed_claims(root, name):
+    """The model's claims as committed at HEAD (id -> claim), or None if not committed or unreadable."""
+    text = anchors.git(root, "show", "HEAD:.mage/%s.json" % name)
+    if text is None:
+        return None
+    try:
+        return {c["id"]: c for c in json.loads(text)["claims"]}
+    except (ValueError, KeyError, TypeError):
+        return None

@@ -9,16 +9,16 @@ flags intended claims that differ from the committed version without an accepted
 import datetime
 import hashlib
 import json
-from pathlib import Path
 import re
 
 from mage import anchors, render, store
+from mage.vocab import CURRENT, INTENDED, RETIRED
 
 OPEN, ACCEPTED, REJECTED = "open", "accepted", "rejected"
 
 
 def proposals_dir(root):
-    return Path(root) / ".mage" / "proposals"
+    return store.mage_dir(root) / "proposals"
 
 
 def now():
@@ -47,7 +47,7 @@ def save(root, record):
 def fingerprint(claim):
     """What makes an intended claim 'the same rule': kind, body, authority, and whether retired."""
     basis = {"kind": claim["kind"], "body": claim["body"], "authority": claim["authority"],
-             "retired": claim["status"] == "retired"}
+             "retired": claim["status"] == RETIRED}
     return hashlib.sha256(json.dumps(basis, sort_keys=True).encode()).hexdigest()
 
 
@@ -87,7 +87,7 @@ def propose(root, rationale, evidence, claim_id=None, add=None, body=None, retir
         _, claim = find_claim(docs, claim_id)
         if claim is None:
             raise ValueError("Unknown claim: " + claim_id)
-        if claim["authority"] != "intended":
+        if claim["authority"] != INTENDED:
             raise ValueError("Claim %s is observed: fix it directly, proposals are for intended claims" % claim_id)
         if (body is None) == (not retire):
             raise ValueError("Give exactly one of --body or --retire")
@@ -104,7 +104,7 @@ def propose(root, rationale, evidence, claim_id=None, add=None, body=None, retir
 def apply_change(record, docs, rev):
     """Mutate `docs` per the proposal; return the affected claim."""
     if record["action"] == "add":
-        claim = {**record["change"]["claim"], "authority": "intended", "status": "current",
+        claim = {**record["change"]["claim"], "authority": INTENDED, "status": CURRENT,
                  "evidence": record["evidence"], "verified_rev": rev}
         docs[claim["model"]]["claims"].append(claim)
         return claim
@@ -112,12 +112,12 @@ def apply_change(record, docs, rev):
     if claim is None:
         raise ValueError("Claim no longer exists: " + record["claim_id"])
     if record["action"] == "retire":
-        claim["status"] = "retired"
+        claim["status"] = RETIRED
         return claim
     claim["body"] = record["change"]["body"]
     if record["evidence"]:
         claim["evidence"] = record["evidence"]
-        claim["status"] = "current"
+        claim["status"] = CURRENT
         claim["verified_rev"] = rev
     return claim
 
@@ -130,17 +130,12 @@ def resolve(root, pid, decision, reason):
     if decision == ACCEPTED:
         docs = store.load_models(root)
         claim = apply_change(record, docs, rev)
-        problems = []
-        for name, doc in docs.items():
-            problems += store.schema_errors(doc, name + ".json", name) or store.semantic_errors(doc, name + ".json", name)
-        ids = [c["id"] for doc in docs.values() for c in doc["claims"]]
-        if len(ids) != len(set(ids)):
-            problems.append("duplicate claim id")
+        problems = store.docs_errors(docs)
         if problems:
             raise ValueError("Accepting %s would make the model invalid: %s" % (pid, "; ".join(problems[:3])))
         record["applied_hash"] = fingerprint(claim)
         for name, doc in docs.items():
-            store.save_json(Path(root) / ".mage" / (name + ".json"), doc)
+            store.save_json(store.model_path(root, name), doc)
         render.write_view(root, claim["model"], docs[claim["model"]])
     record["status"] = decision
     record["resolution"] = {"decision": decision, "reason": reason or "", "rev": rev, "at": now()}
@@ -177,20 +172,16 @@ def unproposed_changes(root, docs):
             applied.setdefault(record["claim_id"], set()).add(record["applied_hash"])
     flagged = []
     for name, doc in docs.items():
-        text = anchors.git(root, "show", "HEAD:.mage/%s.json" % name)
-        if text is None:
+        committed = store.committed_claims(root, name)
+        if committed is None:
             continue
-        try:
-            committed = {c["id"]: c for c in json.loads(text)["claims"]}
-        except (ValueError, KeyError, TypeError):
-            continue
-        now_claims = {c["id"]: c for c in doc["claims"]}
+        working = {c["id"]: c for c in doc["claims"]}
         for cid, old in committed.items():
-            if old.get("authority") != "intended":
+            if old.get("authority") != INTENDED:
                 continue
-            new = now_claims.get(cid)
-            if new is None or (new["authority"] != "intended") or fingerprint(new) != fingerprint(old):
-                if new is not None and new["authority"] == "intended" and fingerprint(new) in applied.get(cid, ()):
+            new = working.get(cid)
+            if new is None or (new["authority"] != INTENDED) or fingerprint(new) != fingerprint(old):
+                if new is not None and new["authority"] == INTENDED and fingerprint(new) in applied.get(cid, ()):
                     continue
                 flagged.append(cid)
     return sorted(flagged)
