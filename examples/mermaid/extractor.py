@@ -1,8 +1,14 @@
-"""Extractor for observed edges from Python source."""
+"""Extractor for observed edges from Python source.
+
+Mirrors the pilot's read-only extraction: walk AST for imports, produce
+observed IMPORTS edges with evidence (path, line, symbol, source hash),
+record unresolved imports, and list unmodeled Python files in the inspected
+scope. It does not infer runtime behavior.
+"""
 import ast
 import hashlib
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import List, Tuple
 
 
 def build_mod_to_comp(components: List[dict]) -> Dict[str, dict]:
@@ -16,7 +22,6 @@ def build_mod_to_comp(components: List[dict]) -> Dict[str, dict]:
     mod_to_comp = {}
     for item in components:
         mod_to_comp[Path(item["path"]).with_suffix("").name] = item
-        # also allow direct match by basename
         mod_to_comp[Path(item["path"]).name] = item
     return mod_to_comp
 
@@ -50,7 +55,6 @@ def extract(root: Path, model: dict) -> Tuple[List[dict], List[dict], List[dict]
             if isinstance(node, ast.Import):
                 modules = [alias.name for alias in node.names]
             elif isinstance(node, ast.ImportFrom):
-                # handles level properly but we only care about top-level module names in this context
                 modules = [node.module] if node.module else []
             else:
                 continue
@@ -61,7 +65,6 @@ def extract(root: Path, model: dict) -> Tuple[List[dict], List[dict], List[dict]
                     "symbol": ast.unparse(node) if hasattr(ast, "unparse") else repr(node),
                     "sha256": source_hash,
                 }
-                # check if matches component
                 matched = False
                 for k, comp in mod_to_comp.items():
                     if module == k or module == Path(comp["path"]).with_suffix("").name:
@@ -80,13 +83,13 @@ def extract(root: Path, model: dict) -> Tuple[List[dict], List[dict], List[dict]
                         "module": module,
                         "evidence": anchor,
                     })
-    
+
     edges.sort(key=lambda e: (e["from"], e["evidence"]["line"], e["to"]))
-    
+
     declared_paths = {item["path"] for item in components}
     unmodeled = sorted(
         p.relative_to(root).as_posix() for p in root.rglob("*.py")
         if p.relative_to(root).as_posix() not in declared_paths
     )
-    
+
     return edges, sources, unresolved, unmodeled

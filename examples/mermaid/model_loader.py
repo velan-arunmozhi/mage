@@ -12,12 +12,20 @@ class ModelValidationError(Exception):
 
 
 def load_model(model_path):
+    """Load and validate the model document.
+
+    The model is authored; validation rejects unknown labels and duplicates
+    because a typo must not be treated as permission (fail closed).
+    """
     model_path = Path(model_path)
     if not model_path.exists():
-        raise ModelValidationError()
+        raise ModelValidationError("Model file not found: {0}".format(model_path))
     data = json.loads(model_path.read_text())
     if data.get("schema_version") != 1:
-        raise ModelValidationError()
+        raise ModelValidationError("Unsupported schema_version: {0}".format(data.get("schema_version")))
+    data = json.loads(model_path.read_text())
+    if data.get("schema_version") != 1:
+        raise ModelValidationError("Unsupported schema_version: {0}".format(data.get("schema_version")))
     policy = data.get("policy", {})
     layers = set(policy.get("layers", []))
     relation_types = set(policy.get("relation_types", []))
@@ -68,12 +76,12 @@ def load_model(model_path):
     ext_ids = []
     for item in ext_systems:
         if not item.get("id"):
-            raise ModelValidationError()
+            raise ModelValidationError("external_system missing id")
         if item.get("layer") and item["layer"] not in layers:
-            raise ModelValidationError()
+            raise ModelValidationError("Unknown layer: {0}".format(item["layer"]))
         ext_ids.append(item["id"])
     if len(ext_ids) != len(set(ext_ids)):
-        raise ModelValidationError()
+        raise ModelValidationError("Duplicate external_system id")
     all_ids = set(comp_ids) | set(ext_ids)
     # Aliases let a relation keep resolving after a rename. build_alias_index
     # rejects an ambiguous one rather than picking a side.
@@ -92,19 +100,19 @@ def load_model(model_path):
     matrix = policy.get("matrix", {})
     for rel_type, layer_map in matrix.items():
         if rel_type not in relation_types:
-            raise ModelValidationError()
+            raise ModelValidationError("Unknown relation type in matrix: {0}".format(rel_type))
         for from_layer, to_map in layer_map.items():
             if from_layer not in layers:
-                raise ModelValidationError()
+                raise ModelValidationError("Unknown layer in matrix: {0}".format(from_layer))
             for to_layer, cell in to_map.items():
                 if to_layer not in layers:
-                    raise ModelValidationError()
+                    raise ModelValidationError("Unknown layer in matrix: {0}".format(to_layer))
                 if cell not in ("permitted", "forbidden", "unspecified"):
-                    raise ModelValidationError()
+                    raise ModelValidationError("Unknown cell value: {0}".format(cell))
     constraints = data.get("constraints", [])
     for item in constraints:
         if not item.get("id") or not item.get("text"):
-            raise ModelValidationError()
+            raise ModelValidationError("constraint missing required fields")
     return data
 
 

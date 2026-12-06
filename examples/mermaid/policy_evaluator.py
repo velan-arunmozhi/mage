@@ -1,4 +1,8 @@
-"""Policy evaluator - aligned predicate."""
+"""Policy evaluator - the aligned predicate.
+
+Pure function: no I/O, takes an observed edge and the model, returns a verdict.
+The policy matrix decides alignment; there is no separate rule object to evaluate.
+"""
 
 from node_anchor import AnchorError, build_alias_index
 
@@ -64,6 +68,7 @@ def is_aligned(observed_edge: dict, model: dict) -> tuple:
     if to_comp:
         to_layer = _resolve_layer(to_id, components)
     elif to_id in ext_systems:
+        # External systems are declared, never inferred: an undeclared target is unresolved.
         ext = ext_systems[to_id]
         to_layer = ext.get("layer")
     else:
@@ -74,8 +79,10 @@ def is_aligned(observed_edge: dict, model: dict) -> tuple:
     rel_types = set(policy.get("relation_types", []))
     
     if rel_type not in rel_types:
+        # A misspelled relation type must fail closed, never read as permission.
         return ("unresolved", "unknown_relation_type", {"type": rel_type})
     if from_layer not in layers or to_layer not in layers:
+        # Unknown layers also fail closed.
         return ("unresolved", "unknown_layer", {"from_layer": from_layer, "to_layer": to_layer})
     
     matrix = policy.get("matrix", {})
@@ -84,8 +91,10 @@ def is_aligned(observed_edge: dict, model: dict) -> tuple:
     cell = from_cell.get(to_layer, "unspecified")
     
     if cell == "unspecified":
+        # An unlisted cell means the policy author said nothing; that is never approval.
         return ("unresolved", "unspecified", {"cell": cell})
     elif cell == "forbidden":
+        # Forbidden blocks: this is the hard architectural failure.
         return ("forbidden", "forbidden_by_policy", {"cell": cell})
     elif cell == "permitted":
         # Check if sanctioned in relations. A relation may name either

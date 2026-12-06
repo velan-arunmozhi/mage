@@ -1,4 +1,10 @@
-"""Checker - main seam."""
+"""Checker - main seam.
+
+Orchestrates load/extract/evaluate/render-drift. JSON is authority;
+Mermaid is output. Violations are evaluated against the base policy
+when supplied (base-revision semantics). If a committed diagram exists,
+it must byte-equal the rendered model.
+"""
 import argparse
 import hashlib
 import json
@@ -16,10 +22,12 @@ def check(root: Path, model: dict, base_model: Optional[dict] = None,
           diagram_path: Optional[Path] = None) -> dict:
     """Main check function - highest seam."""
     root = Path(root).resolve()
+    
     if base_model is None:
         eval_policy_model = model
     else:
         eval_policy_model = base_model
+    
     edges, sources, unresolved, unmodeled = extract(root, model)
     results = []
     for edge in edges:
@@ -33,16 +41,19 @@ def check(root: Path, model: dict, base_model: Optional[dict] = None,
             "verdict": verdict,
             "reason": aligned[1],
         })
+    
     violations = []
     for r in results:
         if r["verdict"] == "forbidden":
             violations.append(r)
+    
     model_stale = False
     if diagram_path and Path(diagram_path).exists():
         rendered = render(model)
         existing = Path(diagram_path).read_text()
         if rendered != existing:
             model_stale = True
+    
     status = "pass-within-scope"
     if model_stale:
         status = "model-stale"
@@ -50,6 +61,7 @@ def check(root: Path, model: dict, base_model: Optional[dict] = None,
         status = "violations"
     elif any(r["verdict"] == "unresolved" for r in results) or unresolved or unmodeled:
         status = "incomplete"
+    
     id_map = {c["id"]: id_to_class_name(c["id"]) for c in model.get("components", [])}
     rendered = render(model)
     report = {
@@ -73,6 +85,7 @@ def check(root: Path, model: dict, base_model: Optional[dict] = None,
         },
         "generated_from_model_hash": model_hash(model)
     }
+    
     return report
 
 
@@ -82,12 +95,14 @@ def main():
     parser.add_argument("--model", type=Path, default=Path(__file__).resolve().parent / "model.json")
     parser.add_argument("--diagram", type=Path)
     args = parser.parse_args()
+    
     try:
         model = load_model(args.model)
         report = check(args.root, model, diagram_path=args.diagram)
     except Exception as error:
         print(json.dumps({"status": "error", "error": str(error)}))
         return 2
+    
     print(json.dumps(report, indent=2))
     return {"pass-within-scope": 0, "violations": 1, "incomplete": 2, "model-stale": 1, "policy-retired": 1}.get(report["status"], 2)
 
