@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from mage import anchors, store
+from mage import anchors, proposals, store
 
 CHECKED = {"current", "stale", "broken", "conflict"}
 FINDING_STATUSES = {"stale", "broken", "conflict"}
@@ -75,15 +75,18 @@ def run(root, since=None, paths=None, strict=False):
             store.save_json(Path(root) / ".mage" / (name + ".json"), doc)
     findings = [r["id"] for r in reports if r["status"] in FINDING_STATUSES]
     pending = sorted(n for n, m in manifest["models"].items() if m.get("coverage") == "pending")
-    failing = bool(findings) or (strict and (bool(pending) or summary[anchors.MOVED] > 0))
-    if since is None and paths is None and not findings and Path(root, ".mage", "manifest.json").exists():
+    unproposed = proposals.unproposed_changes(root, docs)
+    failing = bool(findings) or bool(unproposed) or (strict and (bool(pending) or summary[anchors.MOVED] > 0))
+    if since is None and paths is None and not findings and not unproposed and Path(root, ".mage", "manifest.json").exists():
         if manifest.get("last_verified_rev") != rev:
             manifest["last_verified_rev"] = rev
             store.save_json(Path(root) / ".mage" / "manifest.json", manifest)
     report = {"status": "findings" if failing else "ok", "rev": rev,
               "scope": {"since": since, "paths": paths},
               "coverage": {n: m.get("coverage") for n, m in manifest["models"].items()},
-              "pending": pending, "summary": summary, "findings": findings, "claims": reports}
+              "pending": pending, "summary": summary, "findings": findings,
+              "unproposed_intended_changes": unproposed, "open_proposals": proposals.open_ids(root),
+              "claims": reports}
     return report, 1 if failing else 0
 
 
@@ -95,5 +98,9 @@ def render_text(report):
         if claim["result"] != anchors.FRESH or claim["status"] != "current":
             lines.append("  %s %s (%s -> %s)" % (claim["result"].upper(), claim["id"],
                                                  claim["previous_status"], claim["status"]))
+    for cid in report["unproposed_intended_changes"]:
+        lines.append("  UNPROPOSED CHANGE to intended claim %s (use mage propose)" % cid)
+    if report["open_proposals"]:
+        lines.append("  open proposals awaiting review: " + ", ".join(report["open_proposals"]))
     lines.append("  " + ", ".join("%s %d" % kv for kv in report["summary"].items()))
     return "\n".join(lines)

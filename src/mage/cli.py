@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from mage import anchors, audit, init, render, status, store
+from mage import anchors, audit, init, proposals, render, status, store
 
 EPILOG = """exit codes: 0 ok, 1 findings, 2 malformed input"""
 
@@ -24,8 +24,7 @@ def emit(payload):
     print(json.dumps(payload, indent=2))
 
 
-def cmd_anchor(args, root):
-    spec = args.spec
+def evidence_from_spec(spec, root, symbol=None):
     try:
         rel, _, span = spec.rpartition(":")
         start, _, end = span.partition("-")
@@ -39,7 +38,31 @@ def cmd_anchor(args, root):
         rel = absolute.relative_to(root).as_posix()
     except ValueError:
         raise ValueError("Path is outside the repository: " + spec)
-    emit(anchors.make_evidence(root, rel, start, end, args.symbol))
+    return anchors.make_evidence(root, rel, start, end, symbol)
+
+
+def cmd_anchor(args, root):
+    emit(evidence_from_spec(args.spec, root, args.symbol))
+    return 0
+
+
+def cmd_propose(args, root):
+    if args.list:
+        emit(proposals.listing(root, args.all))
+        return 0
+    evidence = [evidence_from_spec(spec, root) for spec in args.evidence or []]
+    emit(proposals.propose(root, args.rationale, evidence, claim_id=args.claim, add=args.add,
+                           body=args.body, retire=args.retire))
+    return 0
+
+
+def cmd_accept(args, root):
+    emit(proposals.accept(root, args.id, args.reason))
+    return 0
+
+
+def cmd_reject(args, root):
+    emit(proposals.reject(root, args.id, args.reason))
     return 0
 
 
@@ -109,6 +132,32 @@ def build_parser():
     aud.add_argument("--sample", type=int, required=True, metavar="N", help="How many current claims to pick")
     aud.add_argument("--seed", type=int, help="Seed for a reproducible pick (reported in the output either way)")
     aud.set_defaults(run=cmd_audit)
+    prop = sub.add_parser("propose", help="File a proposal to change an intended claim (rules change only through proposals), or list them",
+                          epilog="examples:\n"
+                                 "  mage propose --claim structural.api--IMPORTS--db --rationale 'db was split' "
+                                 "--body '{\"source\":\"api\",\"target\":\"db-core\"}' --evidence src/api.py:3-3\n"
+                                 "  mage propose --claim decision.refund-limit --retire --rationale 'policy withdrawn'\n"
+                                 "  mage propose --list",
+                          formatter_class=argparse.RawDescriptionHelpFormatter)
+    prop.add_argument("--claim", metavar="ID", help="Id of the existing intended claim to change")
+    prop.add_argument("--body", metavar="JSON", help="With --claim: the new body, as JSON")
+    prop.add_argument("--retire", action="store_true", help="With --claim: propose retiring the claim")
+    prop.add_argument("--add", metavar="JSON", help="Propose a new intended claim: JSON with id, model, kind, body (and optional notes)")
+    prop.add_argument("--rationale", help="Why the rule should change (required when filing)")
+    prop.add_argument("--evidence", nargs="+", metavar="PATH:START-END", help="Code the proposal rests on; becomes the claim's anchors if accepted")
+    prop.add_argument("--list", action="store_true", help="List open proposals instead of filing one")
+    prop.add_argument("--all", action="store_true", help="With --list: include accepted and rejected proposals")
+    prop.set_defaults(run=cmd_propose)
+    acc = sub.add_parser("accept", help="Accept a proposal: apply its change to the model and record the outcome",
+                         epilog="example: mage accept P0001 --reason 'agreed in review'")
+    acc.add_argument("id", help="Proposal id, for example P0001")
+    acc.add_argument("--reason", help="Optional note recorded with the decision")
+    acc.set_defaults(run=cmd_accept)
+    rej = sub.add_parser("reject", help="Reject a proposal and record why; the model is left unchanged",
+                         epilog="example: mage reject P0001 --reason 'the rule still holds'")
+    rej.add_argument("id", help="Proposal id, for example P0001")
+    rej.add_argument("--reason", help="Why it was rejected (required)")
+    rej.set_defaults(run=cmd_reject)
     return parser
 
 
