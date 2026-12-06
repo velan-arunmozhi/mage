@@ -47,8 +47,13 @@ Note the starting revision: `git rev-parse HEAD`. Call it `START`.
 
 - **Cite claim ids** (for example `structural.api--IMPORTS--db`) when you rely on a claim in your reasoning, plan or final answer.
 - **A wrong observed claim:** fix it now, re-anchored, rather than working around it.
-- **An intended claim you think is wrong or outdated:** leave it as is and run
-  `mage propose --help`, then file a proposal with your rationale and evidence. A human accepts or rejects it with `mage accept` / `mage reject`.
+- **An intended claim you think is wrong or outdated:** leave it as is and file a proposal. Run `mage propose --help` for the forms:
+  `mage propose --claim <id> --body '<new body JSON>' --rationale "<why>" --evidence <path>:<start>-<end>`
+  (or `--retire`, or `--add '<claim JSON>'` for a new rule). The `--evidence` anchors become the claim's anchors if
+  accepted, so point them at the code that justifies the new rule. A human resolves it with `mage accept <id>` or
+  `mage reject <id> --reason ...`; you never run those yourself. `mage propose --list` shows open proposals.
+  Editing an intended claim's JSON directly is a violation: `mage status` flags it as `unproposed_intended_changes`
+  and exits 1. This detection compares against the last commit, so do not commit a direct edit to make it go away.
 - **A missing fact you needed and had to discover:** add it as a new observed claim with an anchor, so the next agent does not rediscover it.
 - Absence of a claim is unknown, not proof that no dependency exists.
 
@@ -58,8 +63,15 @@ Note the starting revision: `git rev-parse HEAD`. Call it `START`.
 2. Repair every `stale`, `broken` or `conflict` claim as in 1.3. `moved` anchors are re-pointed automatically; no action. Add or retire claims for relationships your change created or removed.
 3. Run `mage validate`. Done when it exits 0.
 4. Run `mage render` so the Markdown views match the JSON.
-5. Re-run `mage status --since START --json`. Done when `findings` is empty or each remaining item is reported to the engineer in your final message.
+5. Re-run `mage status --since START --json`; `unproposed_intended_changes` must be empty. Done when `findings` is empty or each remaining item is reported to the engineer in your final message.
 6. Commit the `.mage/` changes in the same commit as the code change they describe.
+
+## Spot checks
+
+`mage audit --sample N` prints N random `current` claims with their code snippets and locations (add `--seed` to
+repeat a pick). When the engineer asks for an audit, or at the end of a long task, re-read each sampled claim against its
+code. Anchors only notice that text changed; this catches claims that were wrong from the start or whose meaning
+drifted. Fix a wrong observed claim, and report a wrong intended claim or file a proposal.
 
 ## Writing claims
 

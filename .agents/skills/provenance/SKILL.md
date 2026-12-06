@@ -41,28 +41,46 @@ from a diff, logs, tickets, and guesses.
 
 ## Minimal provenance record
 
-Store provenance records in Markdown files in the codebase, unless the project
-explicitly chooses a different backing store. Keep the file version-controlled
-and preserve these semantics:
+Store provenance as JSON claims in `.mage/provenance.json` (a model card plus claims; every field is
+documented in `schemas/provenance.schema.json` in the mage package and checked by `mage validate`), unless the
+project explicitly chooses a different backing store. Keep it version-controlled and append-only: add a claim,
+do not rewrite history. One claim per consequential event:
 
-```yaml
-id: operation-01922
-cause: task/SWE-204
-actor: coding-agent/run-132
-operation: modify_function
-target: component.auth_service/refresh_token
-mechanism: patch
-timestamp: 2026-09-28T14:30:00Z
-result: commit/a81f23
-evidence:
-  - test/test_refresh_expired_token: passed
-  - test/test_refresh_valid_token: passed
+```json
+{
+  "id": "provenance.operation-01922",
+  "model": "provenance",
+  "kind": "CHANGE",
+  "body": {
+    "cause": "task/SWE-204",
+    "actor": "coding-agent/run-132",
+    "operation": "modify_function",
+    "target": "component.auth_service/refresh_token",
+    "mechanism": "patch",
+    "result": "commit/a81f23",
+    "timestamp": "2026-09-28T14:30:00Z",
+    "evidence": ["test/test_refresh_expired_token: passed", "test/test_refresh_valid_token: passed"]
+  },
+  "authority": "observed",
+  "status": "current",
+  "evidence": [{"path": "docs/changelog.md", "start_line": 12, "end_line": 12, "snippet_hash": "<from mage anchor>"}],
+  "verified_rev": "<git rev-parse HEAD>"
+}
 ```
 
-Prefer one append-only provenance file for the project or subsystem, such as
-`.mage/provenance.md`. Use headings and labeled fields for each record so the
-history remains structured and queryable; do not replace it with an unstructured
-changelog.
+- **Kinds.** `TASK` (work started), `DECISION` (a choice made), `CHANGE` (a file, function or model modified),
+  `CHECK` (a validator or test ran, with its result), `ARTIFACT` (a commit or generated artifact). `cause`,
+  `actor`, `operation` and `target` are required; `mechanism`, `result`, `timestamp` and `evidence` are optional.
+- **Anchors.** `mage status` re-checks every anchor, but history stays true after the code under it changes. So
+  anchor the place that *records* the event (a changelog line, an ADR, a committed test report), never the
+  application lines that will keep changing. If the anchored record is later rewritten and the event still
+  happened, re-anchor it or set it `retired`; do not delete history. Run `mage anchor <path>:<start>-<end>`; never
+  hash by hand.
+- **Authority.** Realized history is `observed`. A rule that sanctioned changes must carry provenance is a
+  decision-model matter, not a provenance claim.
+- **Ids.** Stable and unique across all models, for example `provenance.<operation-id>`. Set
+  `models.provenance.coverage` in `.mage/manifest.json` to `built` or `partial`, run `mage validate`, then
+  `mage render`.
 
 Stable identities matter more than a particular schema. Reuse the same entity
 identity across structural, behavioral, decision, and provenance models when a
