@@ -43,6 +43,6 @@ jobs:
         run: mage status --strict
 
       # Fails when a generated Markdown view no longer matches its model.
-      # Uncomment once your mage version has `mage render` (added in Phase 3).
-      # - name: Check views are up to date
-      #   run: mage render --check
+      # Fix with `mage render`, then commit the views.
+      - name: Check views are up to date
+        run: mage render --check
