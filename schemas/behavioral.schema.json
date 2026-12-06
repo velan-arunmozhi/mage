@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/velan-arunmozhi/mage/schemas/behavioral.schema.json",
+  "title": "Mage behavioral model file",
+  "description": "Extra rules for .mage/behavioral.json, applied on top of claim.schema.json. Restricts each claim's kind to a behavioral claim type (state, transition, forbidden transition, invariant) and its body to the fields that kind needs.",
+  "type": "object",
+  "properties": {
+    "claims": {
+      "type": "array",
+      "description": "Behavioral claims: the states a component can occupy, the transitions between them that code permits or must forbid, and the invariants over them.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": ["STATE", "TRANSITION", "FORBIDDEN_TRANSITION", "INVARIANT"],
+            "description": "STATE: a valid state or phase of a component. TRANSITION: a permitted move between two states and what triggers it. FORBIDDEN_TRANSITION: a move the system must not make, such as skipping a phase or going backward; usually an intended claim. INVARIANT: a safety or liveness rule over the states."
+          },
+          "body": {
+            "type": "object",
+            "description": "The behavioral statement. Which fields are required depends on kind.",
+            "additionalProperties": false,
+            "properties": {
+              "component": {"type": "string", "minLength": 1, "description": "Stable id of the component whose lifecycle this is, reusing the structural component id where one exists."},
+              "state": {"type": "string", "minLength": 1, "description": "For STATE claims: the state name as it appears in the code (enum member, constant or variable)."},
+              "from": {"type": "string", "minLength": 1, "description": "For TRANSITION and FORBIDDEN_TRANSITION claims: the state the move starts in."},
+              "to": {"type": "string", "minLength": 1, "description": "For TRANSITION and FORBIDDEN_TRANSITION claims: the state the move ends in."},
+              "trigger": {"type": "string", "minLength": 1, "description": "For TRANSITION claims: the method, event or call that causes the move."},
+              "guard": {"type": "string", "description": "For TRANSITION claims: the optional condition the code checks before the move."},
+              "statement": {"type": "string", "minLength": 1, "description": "For INVARIANT claims: the rule in one plain sentence. For other kinds: an optional explanation."},
+              "property_type": {"enum": ["safety", "liveness"], "description": "For INVARIANT claims: whether a bad state must never be reached (safety) or a terminal state must eventually be reached (liveness)."}
+            }
+          }
+        },
+        "allOf": [
+          {"if": {"properties": {"kind": {"const": "STATE"}}}, "then": {"properties": {"body": {"required": ["component", "state"]}}}},
+          {"if": {"properties": {"kind": {"const": "TRANSITION"}}}, "then": {"properties": {"body": {"required": ["component", "from", "to", "trigger"]}}}},
+          {"if": {"properties": {"kind": {"const": "FORBIDDEN_TRANSITION"}}}, "then": {"properties": {"body": {"required": ["component", "from", "to"]}}}},
+          {"if": {"properties": {"kind": {"const": "INVARIANT"}}}, "then": {"properties": {"body": {"required": ["component", "statement", "property_type"]}}}}
+        ]
+      }
+    }
+  }
+}

@@ -47,6 +47,71 @@ class ModelSchemaTests(MageCase):
         self.assertEqual(self.check([self.ownership(body={"resource": "lease"})], "ownership").code, 2)
         self.assertEqual(self.check([self.ownership(body="free text")], "ownership").code, 2)
 
-    def test_models_without_a_specific_schema_keep_free_form_claims(self):
-        claim = {**self.claim("d", [SRC], model="decision"), "kind": "RULE", "body": "free text"}
-        self.assertEqual(self.check([claim], "decision").code, 0)
+    def other(self, model, kind, body):
+        return {**self.claim("x", [SRC], model=model), "kind": kind, "body": body}
+
+    def assert_valid(self, model, kind, body):
+        out = self.check([self.other(model, kind, body)], model)
+        self.assertEqual(out.code, 0, "%s %s: %s" % (model, kind, out.stdout))
+
+    def assert_invalid(self, model, kind, body):
+        out = self.check([self.other(model, kind, body)], model)
+        self.assertEqual(out.code, 2, "%s %s accepted" % (model, kind))
+        self.assertTrue(any(model + ".json" in e for e in out.json["errors"]))
+
+    def test_good_behavioral_claims_are_valid(self):
+        self.assert_valid("behavioral", "STATE", {"component": "worker", "state": "Ready"})
+        self.assert_valid("behavioral", "TRANSITION", {"component": "worker", "from": "Starting", "to": "Ready", "trigger": "init()"})
+        self.assert_valid("behavioral", "FORBIDDEN_TRANSITION", {"component": "worker", "from": "Starting", "to": "Done"})
+        self.assert_valid("behavioral", "INVARIANT", {"component": "worker", "statement": "never Done before Ready", "property_type": "safety"})
+
+    def test_malformed_behavioral_claims_are_rejected(self):
+        self.assert_invalid("behavioral", "STATE", {"component": "worker"})
+        self.assert_invalid("behavioral", "TRANSITION", {"component": "worker", "from": "A", "to": "B"})
+        self.assert_invalid("behavioral", "INVARIANT", {"component": "w", "statement": "s", "property_type": "nice"})
+        self.assert_invalid("behavioral", "RULE", {"component": "w", "state": "A"})
+        self.assert_invalid("behavioral", "STATE", "Ready")
+        self.assert_invalid("behavioral", "STATE", {"component": "w", "state": "A", "colour": "red"})
+
+    def test_good_decision_claims_are_valid(self):
+        self.assert_valid("decision", "RULE", {"subject": "refund", "case": "amount <= 50", "verdict": "permit", "source": "policy.md"})
+        self.assert_valid("decision", "DEFAULT", {"subject": "refund", "verdict": "forbid"})
+        self.assert_valid("decision", "SITE", {"subject": "refund", "site": "api/refund.py", "consumes_model": True})
+        self.assert_valid("decision", "PROPERTY", {"subject": "refund", "statement": "uncovered cases are forbidden", "property_type": "safety"})
+
+    def test_malformed_decision_claims_are_rejected(self):
+        self.assert_invalid("decision", "RULE", {"subject": "refund", "case": "x"})
+        self.assert_invalid("decision", "RULE", {"subject": "refund", "case": "x", "verdict": "maybe"})
+        self.assert_invalid("decision", "SITE", {"subject": "refund", "site": "s", "consumes_model": "yes"})
+        self.assert_invalid("decision", "OPERATION", {"subject": "refund", "verdict": "permit"})
+        self.assert_invalid("decision", "DEFAULT", "free text")
+
+    def test_good_provenance_claims_are_valid(self):
+        body = {"cause": "task/SWE-204", "actor": "coding-agent/run-132", "operation": "modify_function",
+                "target": "auth.refresh_token", "mechanism": "patch", "result": "commit/a81f23",
+                "timestamp": "2026-09-28T14:30:00Z", "evidence": ["test_refresh: passed"]}
+        for kind in ("TASK", "DECISION", "CHANGE", "CHECK", "ARTIFACT"):
+            self.assert_valid("provenance", kind, body)
+        self.assert_valid("provenance", "CHANGE", {"cause": "c", "actor": "a", "operation": "o", "target": "t"})
+
+    def test_malformed_provenance_claims_are_rejected(self):
+        self.assert_invalid("provenance", "CHANGE", {"cause": "c", "actor": "a", "operation": "o"})
+        self.assert_invalid("provenance", "CHANGE", {"cause": "c", "actor": "a", "operation": "o", "target": "t", "timestamp": "yesterday"})
+        self.assert_invalid("provenance", "LOG", {"cause": "c", "actor": "a", "operation": "o", "target": "t"})
+        self.assert_invalid("provenance", "CHANGE", {"cause": "c", "actor": "a", "operation": "o", "target": "t", "evidence": "ok"})
+
+    def test_good_measurement_claims_are_valid(self):
+        body = {"bundle": ".mage/measurement/pilot/bundle.json", "record_id": "efficiency.duration",
+                "statement": "duration in seconds per run", "unit": "seconds"}
+        for kind in ("DEFINITION", "REFERENCE", "COMPARISON"):
+            self.assert_valid("measurement", kind, body)
+
+    def test_malformed_measurement_claims_are_rejected(self):
+        self.assert_invalid("measurement", "DEFINITION", {"bundle": "b.json", "statement": "s"})
+        self.assert_invalid("measurement", "DEFINITION", {"record_id": "r", "statement": "s"})
+        self.assert_invalid("measurement", "RESULT", {"bundle": "b.json", "record_id": "r", "statement": "s"})
+        self.assert_invalid("measurement", "REFERENCE", "free text")
+
+    def test_unknown_model_names_keep_free_form_claims(self):
+        claim = {**self.claim("d", [SRC], model="custom"), "kind": "RULE", "body": "free text"}
+        self.assertEqual(self.check([claim], "custom").code, 0)
