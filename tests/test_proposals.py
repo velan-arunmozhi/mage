@@ -75,6 +75,13 @@ class ProposalTests(MageCase):
         self.assertEqual(self.mage("status", "--json").code, 0)
         self.assertEqual(self.mage("validate").code, 0)
 
+    def test_accept_rerenders_the_affected_view(self):
+        self.propose("--body", NEW_BODY)
+        self.mage("accept", "P0001")
+        view = (self.repo / ".mage/structural/README.md").read_text()
+        self.assertIn("renamed package", view)
+        self.assertEqual(self.mage("render", "--check").code, 0)
+
     def test_accept_retire_marks_the_claim_retired(self):
         self.propose("--retire")
         self.assertEqual(self.mage("accept", "P0001").code, 0)

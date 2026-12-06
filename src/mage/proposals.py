@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 import re
 
-from mage import anchors, store
+from mage import anchors, render, store
 
 OPEN, ACCEPTED, REJECTED = "open", "accepted", "rejected"
 
@@ -141,6 +141,7 @@ def resolve(root, pid, decision, reason):
         record["applied_hash"] = fingerprint(claim)
         for name, doc in docs.items():
             store.save_json(Path(root) / ".mage" / (name + ".json"), doc)
+        render.write_view(root, claim["model"], docs[claim["model"]])
     record["status"] = decision
     record["resolution"] = {"decision": decision, "reason": reason or "", "rev": rev, "at": now()}
     save(root, record)

@@ -51,6 +51,12 @@ def view_text(doc):
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
+def write_view(root, name, doc):
+    path = Path(root) / ".mage" / name / "README.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(view_text(doc))
+
+
 def run(root, check=False):
     docs = store.load_models(root)
     views = {Path(".mage") / name / "README.md": view_text(doc) for name, doc in docs.items()}
