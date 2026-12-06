@@ -37,6 +37,21 @@ def copy_missing(source, target, root, created):
             created.append(destination.relative_to(root).as_posix())
 
 
+def add_snippet(path, snippet, root, created, create):
+    """Put the marked agent-instructions snippet in `path` once; create the file only if `create`."""
+    if not path.exists():
+        if not create:
+            return
+        path.write_text(snippet)
+    else:
+        existing = path.read_text()
+        if SNIPPET_MARKER in existing:
+            return
+        separator = "" if existing.endswith("\n\n") else "\n" if existing.endswith("\n") else "\n\n"
+        path.write_text(existing + separator + snippet)
+    created.append(path.name)
+
+
 def run(root):
     root = Path(root)
     created = []
@@ -50,13 +65,7 @@ def run(root):
     for skill in SKILLS:
         copy_missing(skills_source / skill, root / ".agents" / "skills" / skill, root, created)
 
-    agents = root / "AGENTS.md"
     snippet = template("agents-snippet.md")
-    if not agents.exists():
-        agents.write_text(snippet)
-        created.append("AGENTS.md")
-    elif SNIPPET_MARKER not in agents.read_text():
-        existing = agents.read_text()
-        agents.write_text(existing + ("" if existing.endswith("\n\n") else "\n" if existing.endswith("\n") else "\n\n") + snippet)
-        created.append("AGENTS.md")
+    add_snippet(root / "AGENTS.md", snippet, root, created, create=True)
+    add_snippet(root / "CLAUDE.md", snippet, root, created, create=False)
     return {"status": "ok", "root": str(root), "created": created}

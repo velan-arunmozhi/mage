@@ -43,6 +43,21 @@ class InitTests(MageCase):
         self.assertTrue(text.startswith("# Project rules\n\nUse tabs.\n"))
         self.assertIn("mage status", text)
 
+    def test_appends_snippet_to_existing_claude_md_once(self):
+        self.write("CLAUDE.md", "# Claude notes\n")
+        out = self.mage("init")
+        self.assertIn("CLAUDE.md", out.json["created"])
+        text = self.text("CLAUDE.md")
+        self.assertTrue(text.startswith("# Claude notes\n"))
+        self.assertIn("mage status", text)
+        self.mage("init")
+        self.assertEqual(self.text("CLAUDE.md"), text)
+        self.assertEqual(self.mage("init").json["created"], [])
+
+    def test_never_creates_claude_md(self):
+        self.mage("init")
+        self.assertFalse((self.repo / "CLAUDE.md").exists())
+
     def test_second_run_is_idempotent_and_keeps_edits(self):
         self.mage("init")
         self.write("AGENTS.md", self.text("AGENTS.md") + "\nMy own rule.\n")
