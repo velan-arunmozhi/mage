@@ -19,4 +19,6 @@ build-backend = "hatchling.build"
 packages = ["src/mage"]
 
 [tool.hatch.build.targets.wheel.force-include]
-"schemas/claim.schema.json" = "mage/schemas/claim.schema.json"
+"schemas" = "mage/schemas"
+"templates" = "mage/templates"
+".agents/skills" = "mage/skills"

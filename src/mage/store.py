@@ -8,9 +8,14 @@ from jsonschema import Draft202012Validator
 NON_MODEL_FILES = {"manifest.json"}
 
 
-def schema_path():
-    packaged = Path(__file__).parent / "schemas" / "claim.schema.json"
-    return packaged if packaged.exists() else Path(__file__).resolve().parents[2] / "schemas" / "claim.schema.json"
+def resource_path(packaged_name, checkout_name):
+    """A bundled resource: inside the installed package, else in a source checkout."""
+    packaged = Path(__file__).parent / packaged_name
+    return packaged if packaged.exists() else Path(__file__).resolve().parents[2] / checkout_name
+
+
+def schema_path(model="claim"):
+    return resource_path("schemas/%s.schema.json" % model, "schemas/%s.schema.json" % model)
 
 
 def reject_duplicates(pairs):
@@ -40,12 +45,17 @@ def model_files(root):
     return sorted(p for p in directory.glob("*.json") if p.name not in NON_MODEL_FILES)
 
 
-def schema_errors(doc, label):
-    validator = Draft202012Validator(json.loads(schema_path().read_text()))
+def schema_errors(doc, label, model=None):
+    """Errors against the shared claim schema, plus the model's own schema if it has one."""
+    schemas = [schema_path()]
+    if model and schema_path(model).exists():
+        schemas.append(schema_path(model))
     errors = []
-    for error in sorted(validator.iter_errors(doc), key=lambda e: list(map(str, e.path))):
-        where = "/".join(map(str, error.path)) or "(root)"
-        errors.append("%s: %s: %s" % (label, where, error.message[:200]))
+    for path in schemas:
+        validator = Draft202012Validator(json.loads(path.read_text()))
+        for error in sorted(validator.iter_errors(doc), key=lambda e: list(map(str, e.path))):
+            where = "/".join(map(str, error.path)) or "(root)"
+            errors.append("%s: %s: %s" % (label, where, error.message[:200]))
     return errors
 
 
@@ -72,7 +82,7 @@ def validate_all(root):
         except ValueError as error:
             errors.append(str(error))
             continue
-        problems = schema_errors(doc, label)
+        problems = schema_errors(doc, label, name)
         if not problems:
             problems = semantic_errors(doc, label, name)
         errors.extend(problems)

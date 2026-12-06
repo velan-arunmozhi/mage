@@ -4,6 +4,24 @@ A bootstrapped MAGE environment would attempt to externalize some of this knowle
 
 Our initial goal is to test whether this can be done efficiently on an existing codebase and whether the resulting representations improve agent performance.
 
+## Using mage in your repo
+
+Mage writes down what your agents keep re-deriving about your codebase (its structure, ownership, rules) as short claims in `.mage/`, and keeps those claims true as the code changes.
+
+```bash
+pip install mage        # or from a checkout: uv tool install .
+cd your-repo
+mage init
+```
+
+`mage init` is safe to re-run. It adds:
+
+- `.mage/`: `manifest.json` (which models are built, last verified revision) and a `README.md` explaining the folder. Model files such as `structural.json` appear when an agent first builds them.
+- `.agents/skills/`: the mage skills, including `mage-maintain`, the workflow agents follow.
+- `AGENTS.md`: a short plain-language section that tells any coding agent to use that workflow (created if absent).
+
+Day to day, `mage status` shows which claims still match the code, `mage validate` checks the model files, and `mage anchor FILE:START-END` produces the evidence an agent attaches to a claim. For the concepts, a glossary, and how engineers review proposed rule changes, read [Keeping mage models true](docs/model-maintenance.md).
+
 ## Python environment
 
 The project uses uv to manage a shared `.venv` and locked dependencies. From the

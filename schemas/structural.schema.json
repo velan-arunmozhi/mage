@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/velan-arunmozhi/mage/schemas/structural.schema.json",
+  "title": "Mage structural model file",
+  "description": "Extra rules for .mage/structural.json, applied on top of claim.schema.json. Restricts each claim's kind to a structural relation type and its body to a source and a target component.",
+  "type": "object",
+  "properties": {
+    "claims": {
+      "type": "array",
+      "description": "Structural claims: one typed relationship between two components per claim.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": ["CONTAINS", "IMPORTS", "CALLS", "IMPLEMENTS", "READS", "WRITES", "DATA_FLOW", "CONTROL_GATE", "CROSS_SERVICE"],
+            "description": "Relation type. CONTAINS runs parent to child. IMPORTS, CALLS, IMPLEMENTS, READS and WRITES run actor to target. DATA_FLOW runs producer to consumer. CONTROL_GATE runs from the signal producer to the gated computation. CROSS_SERVICE runs from payload sender to receiver."
+          },
+          "body": {
+            "type": "object",
+            "description": "The relationship: which component is on each end, and what it means.",
+            "required": ["source", "target"],
+            "additionalProperties": false,
+            "properties": {
+              "source": {"type": "string", "minLength": 1, "description": "Stable id of the component the relation starts from (the parent for CONTAINS, the actor for IMPORTS and CALLS, the producer for DATA_FLOW)."},
+              "target": {"type": "string", "minLength": 1, "description": "Stable id of the component the relation points at (the child for CONTAINS, the callee or imported component, the consumer for DATA_FLOW)."},
+              "meaning": {"type": "string", "description": "Optional plain-language note on what the relation is for, or the responsibility of the target component."},
+              "facet": {"type": "string", "description": "Optional name of the data or control facet carried, for DATA_FLOW and CONTROL_GATE relations."}
+            }
+          }
+        }
+      }
+    }
+  }
+}

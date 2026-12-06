@@ -3,9 +3,10 @@
 import argparse
 import json
 from pathlib import Path
+import subprocess
 import sys
 
-from mage import anchors, status, store
+from mage import anchors, init, status, store
 
 EPILOG = """exit codes: 0 ok, 1 findings, 2 malformed input"""
 
@@ -42,6 +43,15 @@ def cmd_anchor(args, root):
     return 0
 
 
+def cmd_init(args, root):
+    if not args.root and not (root / ".mage").is_dir():
+        top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=root, capture_output=True, text=True)
+        if top.returncode == 0:
+            root = Path(top.stdout.strip())
+    emit(init.run(root))
+    return 0
+
+
 def cmd_validate(args, root):
     errors, _ = store.validate_all(root)
     emit({"status": "invalid" if errors else "valid", "errors": errors})
@@ -61,6 +71,9 @@ def build_parser():
     parser = argparse.ArgumentParser(prog="mage", description=__doc__, epilog=EPILOG)
     parser.add_argument("--root", type=Path, help="Repository root (default: nearest ancestor with .mage/)")
     sub = parser.add_subparsers(dest="command", required=True)
+    initialize = sub.add_parser("init", help="Set up mage in this repository: .mage/, skills and agent instructions (safe to re-run)",
+                                epilog="example: mage init")
+    initialize.set_defaults(run=cmd_init)
     anchor = sub.add_parser("anchor", help="Emit an evidence object for a line range",
                             epilog="example: mage anchor src/api.py:10-14 --symbol handler")
     anchor.add_argument("spec", help="<path>:<start>-<end> (1-based, inclusive)")

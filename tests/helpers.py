@@ -63,7 +63,9 @@ class MageCase(unittest.TestCase):
         return result.json
 
     def claim(self, cid, evidence, authority="observed", status="current", model="structural"):
-        return {"id": cid, "model": model, "kind": "IMPORTS", "body": cid + " body",
+        kind, body = (("IMPORTS", {"source": "api", "target": "db", "meaning": cid + " body"})
+                      if model == "structural" else ("OPERATION", {"resource": "r", "statement": cid}))
+        return {"id": cid, "model": model, "kind": kind, "body": body,
                 "authority": authority, "status": status, "evidence": evidence,
                 "verified_rev": "unknown"}
 
