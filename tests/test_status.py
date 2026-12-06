@@ -61,6 +61,20 @@ class StatusTests(MageCase):
         self.assertEqual(out.code, 1)
         self.assertEqual(self.read_claims()["tail"]["status"], "broken")
 
+    def test_range_partly_past_the_end_of_a_shortened_file_is_changed_not_broken(self):
+        self.write("service.py", SERVICE)
+        self.commit()
+        self.write_model([self.claim("span", [self.anchor("service.py:3-4")])])
+        self.write("service.py", "import db\n\ndef other():\n")
+        self.mage("status", "--json")
+        self.assertEqual(self.read_claims()["span"]["status"], "stale")
+
+    def test_emptied_file_makes_claim_broken(self):
+        self.setup_service()
+        self.write("service.py", "")
+        self.mage("status", "--json")
+        self.assertEqual(self.read_claims()["api-imports-db"]["status"], "broken")
+
     def test_git_rename_is_followed_as_moved_and_repointed(self):
         self.setup_service()
         git(self.repo, "mv", "service.py", "api_service.py")
@@ -120,6 +134,35 @@ class StatusTests(MageCase):
         out = self.mage("status", "--json")
         self.assertEqual(out.code, 1)
         self.assertEqual(claim_of(out, "api-imports-db")["status"], "stale")
+
+    def test_reverted_code_returns_stale_claim_to_current(self):
+        self.setup_service()
+        self.write("service.py", SERVICE.replace("import db", "import database"))
+        self.mage("status")
+        self.assertEqual(self.read_claims()["api-imports-db"]["status"], "stale")
+        self.write("service.py", SERVICE)
+        out = self.mage("status", "--json")
+        self.assertEqual(out.code, 0, out.stdout)
+        self.assertEqual(self.read_claims()["api-imports-db"]["status"], "current")
+
+    def test_restored_file_returns_broken_claim_to_current(self):
+        self.setup_service()
+        (self.repo / "service.py").unlink()
+        self.mage("status")
+        self.assertEqual(self.read_claims()["api-imports-db"]["status"], "broken")
+        self.write("service.py", "# top\n" + SERVICE)  # restored, text moved
+        self.assertEqual(self.mage("status", "--json").code, 0)
+        self.assertEqual(self.read_claims()["api-imports-db"]["status"], "current")
+
+    def test_reverted_code_returns_conflict_claim_to_current(self):
+        self.setup_service(authority="intended")
+        self.write("service.py", SERVICE.replace("import db", "import database"))
+        self.mage("status")
+        self.assertEqual(self.read_claims()["api-imports-db"]["status"], "conflict")
+        self.write("service.py", SERVICE)
+        out = self.mage("status", "--json")
+        self.assertEqual((out.code, out.json["unproposed_intended_changes"]), (0, []))
+        self.assertEqual(self.read_claims()["api-imports-db"]["status"], "current")
 
     def test_multi_anchor_claim_takes_worst_result(self):
         self.write("service.py", SERVICE)
@@ -237,11 +280,12 @@ class StrictTests(MageCase):
         self.write_manifest({"structural": {"coverage": "built"},
                              "decision": {"coverage": "pending"}})
 
-    def test_pending_model_is_reported_but_exit_zero_by_default(self):
+    def test_pending_model_is_a_finding_so_plain_status_exits_one(self):
         self.setup_service()
         self.pending_manifest()
         out = self.mage("status", "--json")
-        self.assertEqual(out.code, 0)
+        self.assertEqual(out.code, 1)
+        self.assertEqual(out.json["status"], "findings")
         self.assertEqual(out.json["pending"], ["decision"])
 
     def test_strict_fails_on_pending_models(self):
@@ -249,9 +293,11 @@ class StrictTests(MageCase):
         self.pending_manifest()
         self.assertEqual(self.mage("status", "--json", "--strict").code, 1)
 
-    def test_strict_fails_when_anchors_needed_repointing(self):
+    def test_moved_anchor_is_ok_by_default_but_strict_fails(self):
         self.setup_service()
         self.write("service.py", "# top\n" + SERVICE)
+        self.assertEqual(self.mage("status", "--json").code, 0)
+        self.write("service.py", "# a\n# top\n" + SERVICE)
         self.assertEqual(self.mage("status", "--json", "--strict").code, 1)
 
     def test_strict_passes_on_a_clean_fully_built_repo(self):

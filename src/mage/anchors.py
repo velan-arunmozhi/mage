@@ -94,7 +94,7 @@ def check(root, evidence):
             return {"result": BROKEN, "reason": "file missing"}
     found = locate(lines, evidence)
     if found is None:
-        if evidence["end_line"] > len(lines):
+        if evidence["start_line"] > len(lines):  # also true of an empty file
             return {"result": BROKEN, "reason": "anchored lines no longer exist"}
         return {"result": CHANGED, "reason": "anchored text differs"}
     if path == rel and found == (evidence["start_line"], evidence["end_line"]):

@@ -13,7 +13,8 @@
 #      to see which claims, then ask your agent to repair them (or edit the
 #      model) and commit again. Exit codes: 0 ok, 1 findings, 2 malformed input.
 #
-# Note: `mage status` re-points anchors that merely moved and records that in
+# Note: plain `mage status` also exits 1 for models still marked pending.
+# `mage status` re-points anchors that merely moved and records that in
 # .mage/*.json. `--strict` fails when it had to do so, so commit those changes.
 
 repos:

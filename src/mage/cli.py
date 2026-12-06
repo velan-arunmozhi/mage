@@ -117,7 +117,7 @@ def build_parser():
                         epilog="example: mage status --since HEAD~1 --strict --json")
     st.add_argument("--since", metavar="REV", help="Only claims anchored in files changed since REV (includes uncommitted changes)")
     st.add_argument("--paths", nargs="+", metavar="PATH", help="Only claims anchored under these files or directories")
-    st.add_argument("--strict", action="store_true", help="Also fail (exit 1) on pending models and anchors that had to be re-pointed")
+    st.add_argument("--strict", action="store_true", help="Also fail (exit 1) when an anchor had to be re-pointed (it moved), because the committed model is then out of date; plain status exits 1 for stale, broken, conflicting or pending")
     st.add_argument("--json", action="store_true", help="Machine-readable output")
     st.set_defaults(run=cmd_status)
     validate = sub.add_parser("validate", help="Check every model file against the schema and claim ids for uniqueness",

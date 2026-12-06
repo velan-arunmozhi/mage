@@ -74,7 +74,7 @@ and mage records it as `.mage/proposals/P0001.json`: the claim concerned, the ex
 1. **List what is open.** `mage propose --list` prints every open proposal (add `--all` to include resolved ones). `mage status` also names them under `open_proposals`.
 2. **Read it.** Open `.mage/proposals/P0001.json`. Check the rationale, then look at the evidence lines it points to, and decide whether the rule really is outdated or the code is wrong.
 3. **Decide.**
-   - `mage accept P0001 --reason "agreed, boundary removed"` applies the change to the model (a changed body and its new anchors, a retirement, or a new intended claim), checks that the model is still valid before saving anything, and marks the proposal `accepted` with your reason, the revision and the time.
+   - `mage accept P0001 --reason "agreed, boundary removed"` applies the change to the model (a changed body and its new anchors, a retirement, or a new intended claim), checks that the model is still valid before saving anything, regenerates that model's Markdown view (the same output as `mage render`), and marks the proposal `accepted` with your reason, the revision and the time.
    - `mage reject P0001 --reason "the rule still holds; fix the import instead"` leaves the model untouched and records why. A reason is required so the next agent that proposes the same thing can see why it was refused.
 4. **Commit** the resulting changes under `.mage/` (the model and the proposal record) so the history shows who decided what.
 
@@ -90,17 +90,32 @@ Anchors cannot tell that a claim was wrong from the start. `mage audit --sample 
 
 `mage render` writes a Markdown page for each model at `.mage/<model>/README.md` (for example `.mage/structural/README.md`): the model card, then a table of claims grouped by kind with status, authority and the code each one points at. Read those. The JSON files are the source of truth and the pages start with a "generated, do not edit" notice, because they are overwritten on every render. Rendering twice in a row changes nothing, so the pages are safe to commit.
 
+## How anchors are classified
+
+For each anchored range, `mage status` looks for the anchored text (whitespace-insensitive) in the file, nearest to the recorded lines first:
+
+- **fresh**: the text is at the recorded lines.
+- **moved**: the text is elsewhere in the same file, or in the file's renamed path. The anchor is re-pointed.
+- **broken**: the file is missing (and no rename is found), the file is empty, or the text cannot be found anywhere and the recorded range lies wholly beyond the end of the shortened file (its first line is past the last line).
+- **changed**: the file exists and the text cannot be found, but the recorded range still starts inside the file. This includes a range that now only partly lies past the end.
+
+A claim takes the worst result of its anchors. `changed` makes an observed claim `stale` and an intended claim `conflict`; `broken` makes an observed claim `broken` and an intended claim `conflict`. When every anchor of a `stale`, `broken` or `conflict` claim matches again (the code was reverted or restored, or the text only moved), the next `mage status` returns the claim to `current`. Claims that are `proposed`, `retired` or have no evidence are never checked.
+
+## Checking a run (story 37)
+
+There is no tooling for comparing a model before and after an agent run. Do it by hand: save the output of `mage status --json` before the run and again after it, and compare the `summary`, `findings` and per-claim `status` fields. Stale or broken claims in the area the agent worked on should be repaired, and nothing outside it should have changed.
+
 ## Enabling CI
 
 A pre-commit hook or CI job runs the same checks for commits that no agent was involved in. `templates/pre-commit.yaml` and `templates/mage-check.yml` in the mage package hold ready-made versions with step-by-step "How to enable" notes at the top. They run:
 
 ```bash
 mage validate           # fails on malformed model files (exit 2)
-mage status --strict    # fails on stale, broken or conflicting claims, unproposed edits to rules, and pending models
+mage status --strict    # fails on stale, broken or conflicting claims, unproposed edits to rules, pending models, and anchors that moved
 mage render --check     # fails if a committed view is missing or no longer matches its model
 ```
 
-Exit codes: 0 ok, 1 findings, 2 malformed input. A failing check means a model needs repair; run the `mage-maintain` skill (or ask an agent to) and commit the result. If only `render --check` fails, run `mage render` and commit the pages.
+Exit codes: 0 ok, 1 findings, 2 malformed input. Findings for plain `mage status` are stale, broken or conflicting claims, unproposed edits to intended claims, and models listed as `pending` in the manifest. `--strict` additionally fails when an anchor merely moved (a line shift or a rename). That is deliberate: `mage status` re-points moved anchors by rewriting `.mage/*.json`, so a moved anchor in CI means the committed model is out of date and the re-pointed file should be committed. A failing check means a model needs repair; run the `mage-maintain` skill (or ask an agent to) and commit the result. If only `render --check` fails, run `mage render` and commit the pages.
 
 ## Setting up
 
@@ -110,7 +125,7 @@ cd your-repo
 mage init
 ```
 
-`mage init` is safe to run again; it never overwrites your edits. It creates `.mage/`, copies the skills into `.agents/skills/`, and appends a short section to `AGENTS.md` (creating it if needed). The next time an agent works in the repository it bootstraps the models.
+`mage init` is safe to run again; it never overwrites your edits. It creates `.mage/`, copies the skills into `.agents/skills/`, and appends a short section to `AGENTS.md` (creating it if needed) and, if the repository already has a `CLAUDE.md`, to that file too (it never creates `CLAUDE.md`). The section carries a marker, so running `mage init` again does not add it twice. The next time an agent works in the repository it bootstraps the models.
 
 ## Command summary
 

@@ -29,6 +29,6 @@ mage propose --list  # rule changes waiting for your decision
 mage audit --sample 5   # pick claims to re-read against the code
 ```
 
-Every command accepts `--help` and prints JSON that scripts can read. Exit code 0 means all is well, 1 means there are findings (stale, broken, conflicting or pending), 2 means a file is malformed.
+Every command accepts `--help` and prints JSON that scripts can read. Exit code 0 means all is well, 1 means there are findings (stale, broken, conflicting or pending models, or unproposed edits to rules), 2 means a file is malformed.
 
 Full explanation: `docs/model-maintenance.md` in the mage repository.

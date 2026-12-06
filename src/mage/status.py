@@ -36,6 +36,8 @@ def next_status(claim, worst):
         if claim["authority"] == "intended":
             return "conflict"
         return "stale" if worst == anchors.CHANGED else "broken"
+    if claim["status"] in FINDING_STATUSES:
+        return "current"  # the anchored text matches again (code reverted, or only moved)
     return claim["status"]
 
 
@@ -76,7 +78,7 @@ def run(root, since=None, paths=None, strict=False):
     findings = [r["id"] for r in reports if r["status"] in FINDING_STATUSES]
     pending = sorted(n for n, m in manifest["models"].items() if m.get("coverage") == "pending")
     unproposed = proposals.unproposed_changes(root, docs)
-    failing = bool(findings) or bool(unproposed) or (strict and (bool(pending) or summary[anchors.MOVED] > 0))
+    failing = bool(findings) or bool(unproposed) or bool(pending) or (strict and summary[anchors.MOVED] > 0)
     if since is None and paths is None and not findings and not unproposed and Path(root, ".mage", "manifest.json").exists():
         if manifest.get("last_verified_rev") != rev:
             manifest["last_verified_rev"] = rev

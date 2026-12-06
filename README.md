@@ -18,7 +18,7 @@ mage init
 
 - `.mage/`: `manifest.json` (which models are built, last verified revision) and a `README.md` explaining the folder. Model files such as `structural.json` appear when an agent first builds them.
 - `.agents/skills/`: the mage skills, including `mage-maintain`, the workflow agents follow.
-- `AGENTS.md`: a short plain-language section that tells any coding agent to use that workflow (created if absent).
+- `AGENTS.md`: a short plain-language section that tells any coding agent to use that workflow (created if absent); the same section is added to `CLAUDE.md` if the repository already has one.
 
 Six models are tracked: structural, ownership, behavioral, decision, provenance and measurement. Structural and ownership are built the first time an agent works in the repo; the others when a task needs them. Each is a JSON file (`.mage/<model>.json`) of claims, and each claim points at the lines of code that support it.
 
