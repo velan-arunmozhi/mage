@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from mage import anchors, init, status, store
+from mage import anchors, audit, init, render, status, store
 
 EPILOG = """exit codes: 0 ok, 1 findings, 2 malformed input"""
 
@@ -67,6 +67,17 @@ def cmd_status(args, root):
     return code
 
 
+def cmd_render(args, root):
+    report, code = render.run(root, check=args.check)
+    emit(report)
+    return code
+
+
+def cmd_audit(args, root):
+    emit(audit.run(root, args.sample, args.seed))
+    return 0
+
+
 def build_parser():
     parser = argparse.ArgumentParser(prog="mage", description=__doc__, epilog=EPILOG)
     parser.add_argument("--root", type=Path, help="Repository root (default: nearest ancestor with .mage/)")
@@ -89,6 +100,15 @@ def build_parser():
     validate = sub.add_parser("validate", help="Check every model file against the schema and claim ids for uniqueness",
                               epilog="example: mage validate")
     validate.set_defaults(run=cmd_validate)
+    rend = sub.add_parser("render", help="Regenerate each model's Markdown view (.mage/<model>/README.md) from its JSON",
+                          epilog="example: mage render --check")
+    rend.add_argument("--check", action="store_true", help="Write nothing; exit 1 if a committed view is missing or out of date")
+    rend.set_defaults(run=cmd_render)
+    aud = sub.add_parser("audit", help="Pick random current claims, with their code, for an agent to re-verify by reading",
+                         epilog="example: mage audit --sample 5 --seed 42")
+    aud.add_argument("--sample", type=int, required=True, metavar="N", help="How many current claims to pick")
+    aud.add_argument("--seed", type=int, help="Seed for a reproducible pick (reported in the output either way)")
+    aud.set_defaults(run=cmd_audit)
     return parser
 
 
