@@ -20,7 +20,18 @@ mage init
 - `.agents/skills/`: the mage skills, including `mage-maintain`, the workflow agents follow.
 - `AGENTS.md`: a short plain-language section that tells any coding agent to use that workflow (created if absent).
 
-Day to day, `mage status` shows which claims still match the code, `mage validate` checks the model files, and `mage anchor FILE:START-END` produces the evidence an agent attaches to a claim. For the concepts, a glossary, and how engineers review proposed rule changes, read [Keeping mage models true](docs/model-maintenance.md).
+Six models are tracked: structural, ownership, behavioral, decision, provenance and measurement. Structural and ownership are built the first time an agent works in the repo; the others when a task needs them. Each is a JSON file (`.mage/<model>.json`) of claims, and each claim points at the lines of code that support it.
+
+Day to day:
+
+- `mage status` shows which claims still match the code (`--since REV` limits it to what a change touched, `--strict` is for CI).
+- `mage anchor FILE:START-END` produces the evidence an agent attaches to a claim.
+- `mage validate` checks the model files against their schemas.
+- `mage render` regenerates a readable Markdown page per model at `.mage/<model>/README.md`; `mage render --check` fails if a committed page is out of date.
+- `mage audit --sample 5` picks random current claims, with their code, for an agent to re-verify.
+- `mage propose`, `mage accept ID` and `mage reject ID --reason ...` are how rules (claims with authority `intended`) change: agents propose, an engineer decides. Direct edits to a rule are flagged by `mage status`.
+
+To catch commits that no agent was involved in, copy `templates/pre-commit.yaml` or `templates/mage-check.yml` into your repo; they run `mage validate`, `mage status --strict` and `mage render --check`. For the concepts, a glossary, the life of a claim, and how engineers review proposed rule changes, read [Keeping mage models true](docs/model-maintenance.md).
 
 ## Python environment
 
