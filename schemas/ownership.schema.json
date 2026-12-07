@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/velan-arunmozhi/mage/schemas/ownership.schema.json",
+  "title": "Mage ownership model file",
+  "description": "Extra rules for .mage/ownership.json, applied on top of claim.schema.json. Restricts each claim's kind to an ownership claim type and its body to a resource and a statement about who may act on it.",
+  "type": "object",
+  "properties": {
+    "claims": {
+      "type": "array",
+      "description": "Ownership claims: facts about who holds a resource, how a grant works, and what rejects stale actions.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": ["RESOURCE", "GRANT", "OPERATION", "PROPERTY", "ENFORCEMENT"],
+            "description": "RESOURCE: a thing that can be owned and who may hold it. GRANT: what identifies and bounds one grant (token, generation, lifetime). OPERATION: acquire, release, transfer, expire or reclaim, with its guard. PROPERTY: a safety or liveness condition that should hold. ENFORCEMENT: the mechanism that rejects invalid actions."
+          },
+          "body": {
+            "type": "object",
+            "description": "The ownership statement and what it applies to.",
+            "required": ["resource", "statement"],
+            "additionalProperties": false,
+            "properties": {
+              "resource": {"type": "string", "minLength": 1, "description": "Stable id of the owned resource, reusing the structural component id where one exists."},
+              "statement": {"type": "string", "minLength": 1, "description": "The claim in one plain sentence, for example: release only succeeds with the current grant."},
+              "holder": {"type": "string", "description": "Optional id of the holder (worker, service or role) the statement is about."},
+              "operation": {"enum": ["acquire", "release", "transfer", "expire", "reclaim"], "description": "For OPERATION claims: which operation the statement describes."},
+              "guard": {"type": "string", "description": "For OPERATION and ENFORCEMENT claims: the condition the code checks before allowing the action."},
+              "property_type": {"enum": ["safety", "liveness"], "description": "For PROPERTY claims: whether the condition must never be violated (safety) or must eventually happen (liveness)."}
+            }
+          }
+        }
+      }
+    }
+  }
+}

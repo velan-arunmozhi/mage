@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/velan-arunmozhi/mage/schemas/measurement.schema.json",
+  "title": "Mage measurement model file",
+  "description": "Extra rules for .mage/measurement.json, applied on top of claim.schema.json. Measurement claims index the records of a measurement bundle (bundle.json, checked by the measurement skill's measure.py). The bundle owns the numbers; a claim states what a record means and anchors the record's lines in the bundle so that edits to the bundle make the claim stale.",
+  "type": "object",
+  "properties": {
+    "claims": {
+      "type": "array",
+      "description": "Measurement claims: one per bundle definition, reference or comparison worth tracking.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": ["DEFINITION", "REFERENCE", "COMPARISON"],
+            "description": "DEFINITION: a quantity definition in the bundle (its meaning, unit, aggregation and scope). REFERENCE: a separately declared baseline, budget or bound. COMPARISON: a requested comparison of an observation with a reference."
+          },
+          "body": {
+            "type": "object",
+            "description": "Pointer to the bundle record plus a plain-language statement of what it measures. Values are never copied here; they stay in the bundle.",
+            "required": ["bundle", "record_id", "statement"],
+            "additionalProperties": false,
+            "properties": {
+              "bundle": {"type": "string", "minLength": 1, "description": "Repository-relative path of the bundle.json that holds the record, for example .mage/measurement/pilot/bundle.json."},
+              "record_id": {"type": "string", "minLength": 1, "description": "The id of the definition, reference or comparison inside the bundle."},
+              "statement": {"type": "string", "minLength": 1, "description": "What the record measures or bounds, in one plain sentence."},
+              "unit": {"type": "string", "description": "The unit of the quantity, copied from the bundle for readers."}
+            }
+          }
+        }
+      }
+    }
+  }
+}

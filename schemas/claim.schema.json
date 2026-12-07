@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/velan-arunmozhi/mage/schemas/claim.schema.json",
+  "title": "Mage model file",
+  "description": "One model file under .mage/: a model card plus the list of claims that make up the model. Claims are the unit that mage checks and agents repair.",
+  "type": "object",
+  "required": ["model", "card", "claims"],
+  "additionalProperties": false,
+  "properties": {
+    "model": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Model kind this file holds, for example structural, ownership, behavioral, decision, provenance or measurement. Must equal the file name without .json."
+    },
+    "card": {
+      "type": "object",
+      "required": ["question", "scope"],
+      "additionalProperties": false,
+      "description": "Model card: what this model is for and what it deliberately leaves out.",
+      "properties": {
+        "question": {"type": "string", "minLength": 1, "description": "The question this model answers."},
+        "scope": {"type": "string", "minLength": 1, "description": "What part of the repository the model covers."},
+        "exclusions": {"type": "array", "items": {"type": "string"}, "description": "Things the model deliberately does not cover."}
+      }
+    },
+    "claims": {
+      "type": "array",
+      "description": "The atomic statements of the model. Claim ids must be unique across all model files.",
+      "items": {"$ref": "#/$defs/claim"}
+    }
+  },
+  "$defs": {
+    "claim": {
+      "type": "object",
+      "description": "One atomic statement in a model, with the code evidence that supports it.",
+      "required": ["id", "model", "kind", "body", "authority", "status", "evidence", "verified_rev"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "pattern": "^[^\\s]+$", "description": "Stable unique identifier, without whitespace. Agents cite it when relying on the claim."},
+        "model": {"type": "string", "minLength": 1, "description": "Model kind the claim belongs to. Must match the containing file's model."},
+        "kind": {"type": "string", "minLength": 1, "description": "Claim type within the model, for example the structural relation IMPORTS or CONTAINS."},
+        "body": {"description": "The statement itself. Free text, or an object with model-specific fields such as source, target and relation."},
+        "authority": {"enum": ["observed", "intended"], "description": "observed claims describe the code and are repaired when the code changes. intended claims prescribe rules; when code diverges the code is flagged and a human decides."},
+        "status": {"enum": ["current", "stale", "broken", "conflict", "proposed", "retired"], "description": "current: verified. stale: anchored code changed. broken: anchored code is gone. conflict: an intended claim's code changed. proposed: awaiting review. retired: kept for history."},
+        "evidence": {
+          "type": "array",
+          "description": "Anchors to the code supporting the claim. May be empty only for intended claims.",
+          "items": {"$ref": "#/$defs/evidence"}
+        },
+        "verified_rev": {"type": "string", "minLength": 1, "description": "Git revision at which the claim was last verified, or unknown."},
+        "notes": {"type": "string", "description": "Optional free-form remarks, for example rationale for an intended claim."}
+      },
+      "if": {"properties": {"authority": {"const": "observed"}}, "required": ["authority"]},
+      "then": {"properties": {"evidence": {"minItems": 1}}}
+    },
+    "evidence": {
+      "type": "object",
+      "description": "Evidence anchor: a file, a line range and a fingerprint of those lines.",
+      "required": ["path", "start_line", "end_line", "snippet_hash"],
+      "additionalProperties": false,
+      "properties": {
+        "path": {"type": "string", "minLength": 1, "description": "File path relative to the repository root, using forward slashes."},
+        "start_line": {"type": "integer", "minimum": 1, "description": "First anchored line, 1-based."},
+        "end_line": {"type": "integer", "minimum": 1, "description": "Last anchored line, 1-based, inclusive."},
+        "snippet_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "sha256 of the anchored lines after collapsing every whitespace run to one space. Produce it with mage anchor, never by hand."},
+        "symbol": {"type": "string", "description": "Optional name of the function, class or other symbol the range covers."}
+      }
+    }
+  }
+}

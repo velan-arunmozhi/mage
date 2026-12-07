@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/velan-arunmozhi/mage/schemas/decision.schema.json",
+  "title": "Mage decision model file",
+  "description": "Extra rules for .mage/decision.json, applied on top of claim.schema.json. Restricts each claim's kind to a decision claim type (rule, default, site, property) and its body to the fields that kind needs.",
+  "type": "object",
+  "properties": {
+    "claims": {
+      "type": "array",
+      "description": "Decision claims: for each subject, the verdict for every case, the verdict for cases the model does not cover, where the decision is made, and checkable properties of the policy.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": ["RULE", "DEFAULT", "SITE", "PROPERTY"],
+            "description": "RULE: one case of the policy and its verdict. DEFAULT: the verdict applied to a case absent from the model. SITE: a place in the code where the decision is actually made. PROPERTY: a checkable safety or liveness rule over the policy."
+          },
+          "body": {
+            "type": "object",
+            "description": "The decision statement. Which fields are required depends on kind.",
+            "additionalProperties": false,
+            "properties": {
+              "subject": {"type": "string", "minLength": 1, "description": "Stable id of what the decision is about, reusing the structural component id where one exists."},
+              "case": {"type": "string", "minLength": 1, "description": "For RULE claims: the case (condition or combination of facts) the verdict applies to."},
+              "verdict": {"enum": ["permit", "forbid", "require"], "description": "For RULE and DEFAULT claims: what the policy says about the case."},
+              "condition": {"type": "string", "description": "For RULE claims: extra conditions that must hold for the verdict."},
+              "source": {"type": "string", "description": "The authority the verdict comes from, such as a policy document, requirement id or maintainer decision. Intended claims should always name one."},
+              "site": {"type": "string", "minLength": 1, "description": "For SITE claims: the file, function or endpoint where the decision is made."},
+              "consumes_model": {"type": "boolean", "description": "For SITE claims: true if the site reaches its verdict from the declared policy, false if it duplicates the logic (a correspondence gap)."},
+              "statement": {"type": "string", "minLength": 1, "description": "For PROPERTY claims: the rule in one plain sentence. For other kinds: an optional explanation."},
+              "property_type": {"enum": ["safety", "liveness"], "description": "For PROPERTY claims: whether a bad verdict must never occur (safety) or an admitted case must eventually name its authority (liveness)."}
+            }
+          }
+        },
+        "allOf": [
+          {"if": {"properties": {"kind": {"const": "RULE"}}}, "then": {"properties": {"body": {"required": ["subject", "case", "verdict"]}}}},
+          {"if": {"properties": {"kind": {"const": "DEFAULT"}}}, "then": {"properties": {"body": {"required": ["subject", "verdict"]}}}},
+          {"if": {"properties": {"kind": {"const": "SITE"}}}, "then": {"properties": {"body": {"required": ["subject", "site", "consumes_model"]}}}},
+          {"if": {"properties": {"kind": {"const": "PROPERTY"}}}, "then": {"properties": {"body": {"required": ["subject", "statement"]}}}}
+        ]
+      }
+    }
+  }
+}
