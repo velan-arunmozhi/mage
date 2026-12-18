@@ -1,0 +1,44 @@
+# mage drift gate for the pre-commit framework (https://pre-commit.com).
+#
+# How to enable this
+#   1. mage keeps machine-readable models of your code in .mage/. Each claim in
+#      them points at lines of code. If someone commits a change to those lines
+#      without updating the model (a human, or an agent that never read the
+#      model), the claim goes stale. This hook catches that at commit time.
+#   2. Install the `mage` CLI so that `mage --help` works in your shell.
+#   3. Copy the `repo: local` block below into your repo's .pre-commit-config.yaml,
+#      then run `pre-commit install`.
+#   4. A failing hook means a model is stale or malformed, or a view is outdated
+#      (run `mage render`). Run `mage status`
+#      to see which claims, then ask your agent to repair them (or edit the
+#      model) and commit again. Exit codes: 0 ok, 1 findings, 2 malformed input.
+#
+# Note: plain `mage status` also exits 1 for models still marked pending.
+# `mage status` re-points anchors that merely moved and records that in
+# .mage/*.json. `--strict` fails when it had to do so, so commit those changes.
+
+repos:
+  - repo: local
+    hooks:
+      - id: mage-validate
+        name: mage validate (model files are well-formed)
+        entry: mage validate
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: mage-status
+        name: mage status --strict (no stale or broken claims)
+        entry: mage status --strict
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      # Fails when a generated Markdown view no longer matches its model.
+      # Fix with `mage render`, then commit the views.
+      - id: mage-render-check
+        name: mage render --check (views are up to date)
+        entry: mage render --check
+        language: system
+        pass_filenames: false
+        always_run: true

@@ -3,3 +3,6 @@ __pycache__/
 
 # Harbor writes trial logs, trajectories, and agent state here by default.
 jobs/
+.DS_Store
+.mage/measurement/runs/
+/evals/results/

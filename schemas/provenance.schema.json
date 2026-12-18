@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/velan-arunmozhi/mage/schemas/provenance.schema.json",
+  "title": "Mage provenance model file",
+  "description": "Extra rules for .mage/provenance.json, applied on top of claim.schema.json. Each claim is one consequential record of realized history: cause, actor, operation, target and result.",
+  "type": "object",
+  "properties": {
+    "claims": {
+      "type": "array",
+      "description": "Provenance claims: consequential events that happened, kept append-only. Record only meaningful units, not every tool call.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": ["TASK", "DECISION", "CHANGE", "CHECK", "ARTIFACT"],
+            "description": "TASK: a task or requirement that started work. DECISION: a choice that was made. CHANGE: a file, function or model that was modified. CHECK: a validator or test that ran, with its result. ARTIFACT: a commit or generated artifact that was produced."
+          },
+          "body": {
+            "type": "object",
+            "description": "The provenance record: what caused the event, who or what did it, and what it affected.",
+            "required": ["cause", "actor", "operation", "target"],
+            "additionalProperties": false,
+            "properties": {
+              "cause": {"type": "string", "minLength": 1, "description": "The task, incident or requirement that caused the event, for example task/SWE-204."},
+              "actor": {"type": "string", "minLength": 1, "description": "The person, agent or run that performed it, for example coding-agent/run-132."},
+              "operation": {"type": "string", "minLength": 1, "description": "What was done, for example modify_function or run_tests."},
+              "target": {"type": "string", "minLength": 1, "description": "The entity or artifact affected, reusing structural component ids where one exists."},
+              "mechanism": {"type": "string", "description": "How it was done, for example patch, direct edit or generator."},
+              "result": {"type": "string", "description": "What the event produced, for example commit/a81f23 or passed."},
+              "timestamp": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$", "description": "When it happened, as an RFC 3339 UTC timestamp such as 2026-09-28T14:30:00Z."},
+              "evidence": {"type": "array", "items": {"type": "string"}, "description": "Short statements of the evidence that supports the record, for example test results. Code anchors belong in the claim's own evidence field."}
+            }
+          }
+        }
+      }
+    }
+  }
+}

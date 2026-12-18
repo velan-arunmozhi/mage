@@ -29,7 +29,7 @@ decision model says what the system *may* do. It is distinct from:
 - **Measurement:** what quantity was observed against which declared bound —
   [`../measurement/SKILL.md`](../measurement/SKILL.md).
 - **Alignment:** what turns a declared rule into a control —
-  [`../self-governance/alignment/repertoire.md`](../self-governance/alignment/repertoire.md).
+  [`../../inactive/self-governance/alignment/repertoire.md`](../../inactive/self-governance/alignment/repertoire.md).
 
 A structural edge and a decision edge draw identically and mean opposite kinds of thing:
 `A → B` as a structural edge says "A calls B," a fact about what happens; the same
@@ -43,8 +43,8 @@ code has to ask about is owned here.
 
 The local repertoire carries declared architectural intent as one column of
 *structure and boundaries*; this skill owns the case where the permission is the
-engineering question itself — [`repertoire.md`](../self-governance/modeling/repertoire.md),
-moves in [`moves.md`](../self-governance/modeling/moves.md).
+engineering question itself — [`repertoire.md`](../../inactive/self-governance/modeling/repertoire.md),
+moves in [`moves.md`](../../inactive/self-governance/modeling/moves.md).
 
 ## Core rule
 
@@ -75,37 +75,31 @@ Two obligations, and neither is optional.
   provider, a policy document, a configuration file, a historical decision record. A
   repository is not automatically the model of intent; it tells you what implementation
   exists. See
-  [`../self-governance/system/model-access.md`](../self-governance/system/model-access.md).
+  [`../../inactive/self-governance/system/model-access.md`](../../inactive/self-governance/system/model-access.md).
   When one exists, reuse and cite it rather than restating it — a second editable copy is
   a second source of disagreement.
 - Where the policy is genuinely unsettled, do not invent it. Mark the model `proposed`
   and name the open decision. Permission recorded before it is settled becomes a gate
   over a guess.
 
-## 2. Check saved models before extracting
+## 2. Check saved claims before extracting
 
-This repository keeps each authored model definition beside its skill, under
-`.agents/skills/<model>/SKILL.md`, and the models extracted from a specific repository
-under `.mage/`. Save decision slices to `.mage/decision/`, alongside
-`.mage/structural/` and `.mage/provenance.md`. Use a project's own location when it
-already has one. Keep these skill instructions separate from the outputs they produce.
+The decision model lives in `.mage/decision.json` (a model card plus a list of claims; field
+descriptions in `schemas/decision.schema.json` in the mage package, enforced by `mage validate`).
+Skill instructions stay under `.agents/skills/<model>/`; the repository-specific model stays under `.mage/`.
+Use a project's own location when it already has one.
 
-1. Read `index.md` first, then only the relevant decision files and their freshness
-   metadata.
-2. Reuse the identities the structural model already mints. A subject that is already a
-   component in `.mage/structural/` is the same subject here; a decision that joins two
+1. Run `mage status --json`. It re-checks every anchor against the code, re-points anchors whose code only
+   moved, and marks changed code `stale` or `broken` (or `conflict` for an `intended` rule). File existence,
+   timestamps and a matching commit do not establish freshness; anchors do.
+2. Reuse `current` claims. Repair `stale` and `broken` ones in the task's scope as
+   [`../mage-maintain/SKILL.md`](../mage-maintain/SKILL.md) describes. Never rewrite an `intended` claim to match
+   the code; a mismatch is a finding, and a rule that looks outdated goes through `mage propose`.
+3. Reuse the identities the structural model already mints. A subject that is already a
+   component in `.mage/structural.json` is the same subject here; a decision that joins two
    components is only queryable when both sides carry the same ID.
-3. Verify repository identity, requested scope, coverage, source anchors, and source
-   changes. File existence and timestamps do not establish freshness.
-4. Where Git is available, compare the saved revision with HEAD and inspect staged,
-   unstaged, deleted, renamed, and relevant untracked files. A matching commit does not
-   establish freshness in a dirty working tree. Compare saved content hashes for
-   inspected sources. Without Git, use file inventories plus content hashes. When
-   verification is unavailable, mark freshness unknown and verify the relevant sources
-   before answering.
-5. Reuse verified, covered slices; refresh affected alternatives when stale. Expand
-   coverage only where the question requires it. Bootstrap missing slices without
-   overwriting unrelated or user-authored material.
+4. Expand coverage only where the question requires it, and bootstrap missing claims without
+   overwriting unrelated or user-authored ones.
 
 ## 3. Choose the form, then close the case space
 
@@ -130,70 +124,60 @@ governs the *declaration's* internal consistency, not the calls that follow from
 
 ## 4. Record each alternative with a verdict
 
-Create these Markdown files using the contracts below. Adapt the names to an existing
-project convention and preserve the equivalent fields. Do not create an empty decision
-file.
+Write `.mage/decision.json`: a model card plus one claim per fact. Adapt to an existing project
+convention only if one exists, and keep the same fields. Do not add a claim you have not inspected.
+Work one decision subject at a time and save after each.
 
-### `index.md`
+```json
+{
+  "model": "decision",
+  "card": {
+    "question": "May a customer be refunded, and under which authority?",
+    "scope": "src/billing/refund.py and its callers; excludes admin tooling",
+    "exclusions": ["how the refund amount is computed"]
+  },
+  "claims": [
+    {
+      "id": "decision.refund--small-amount-permitted",
+      "model": "decision",
+      "kind": "RULE",
+      "body": {"subject": "refund", "case": "amount <= 50", "verdict": "permit",
+               "source": "docs/refund-policy.md section 2"},
+      "authority": "intended",
+      "status": "current",
+      "evidence": [{"path": "docs/refund-policy.md", "start_line": 10, "end_line": 12, "snippet_hash": "<from mage anchor>"}],
+      "verified_rev": "<git rev-parse HEAD>"
+    }
+  ]
+}
+```
 
-A compact entry point, at most about 150 lines:
+- **Kinds.** `RULE`: one case of the policy and its verdict (`permit`, `forbid` or `require`), so the
+  enumerated case space is one claim per case, and a case absent from the claims is a gap, not a pass.
+  `DEFAULT`: the verdict for a case the model does not cover, with its source. `SITE`: a place where the
+  decision is actually made, with `consumes_model` false when it duplicates the logic (a correspondence gap,
+  recorded as a fact about the site rather than a defect). `PROPERTY`: a checkable safety or liveness rule
+  (set `property_type`).
+- **Authority.** A policy taken from a requirements or policy document is `intended`: name the document in
+  `source` or `notes`, anchor the lines that state it, and leave `evidence` empty only when nothing in the
+  repository states it. What an implementation actually does at a site is `observed` and needs an anchor. Where
+  the policy is genuinely unsettled, do not invent it: record the open question in the card `scope` or `notes`
+  and do not add a verdict.
+- **Evidence.** Produce every anchor with `mage anchor <path>:<start>-<end>`; never hash by hand.
+- **Ids.** Stable and unique across all models: `decision.<subject>--<case-slug>` works; use the structural
+  component id for `subject` where one exists.
+- **Coverage.** Set `models.decision.coverage` in `.mage/manifest.json` to `built`, or `partial` with the next
+  unresolved subject in the card `scope`. On a read-only filesystem, return the JSON and say it was not saved.
 
-- Repository identity and model schema version (`1`).
-- Model card: engineering question, mood (`normative`), form, scope, represented
-  property, quality attribute, deliberate omissions. Follow the card used in
-  [`../measurement/SKILL.md`](../measurement/SKILL.md).
-- Decision table: stable ID, question, form, model-file link.
-- Cross-cutting summary: which decision questions are covered, which are deliberately
-  not, and the one authority each verdict came from.
-- Coverage status: inspected regions, exclusions, unresolved regions.
-- Link to freshness metadata and the next work item.
-
-### `decisions/<subject-id>.md`
-
-One decision per file, keyed on the subject the decision is about so the ID joins with
-the structural model's components rather than minting a parallel namespace:
-
-1. **Model card:** question, mood (`normative`), form, scope, property, quality
-   attribute, omitted detail.
-2. **Alternatives:** `Case | Verdict | Condition | Authority | Source anchor`. The case
-   column is the case space, not a sample of it.
-3. **Forbidden and default:** the cases declared prohibited, the verdict applied to a
-   case absent from the model, and the authority for both.
-4. **Decision sites:** `Site | Role in the decision | Consumes the model? | Source
-   anchor`. A site that does not consume the model is a correspondence gap; record it
-   as one rather than as a defect in the site.
-5. **Properties:** 1–3 checkable rules — safety ("a case the model does not cover
-   resolves by the model's declared default, never by the implementation") and liveness
-   ("an admitted case names the authority that permitted it").
-6. **Validation findings:** check, inspected domain, result, evidence, limitations.
-7. **Freshness:** link to this decision's entry in `manifest.md`.
-
-A Mermaid diagram is worth adding where the form is a graph or a wide table. Generate
-it from the same alternatives, keep the tables authoritative within the saved
-projection, and follow the conventions in
-[`../self-communicate/drawing/diagrams.md`](../self-communicate/drawing/diagrams.md).
-
-### `manifest.md`
-
-Record enough to resume work and to detect drift:
-
-- Schema version, repository identity, extraction time in UTC, revision where
-  available, and dirty-worktree status.
-- Per decision: question, scope, discovery roots, relevant file inventory, inspected
-  source paths with content hashes, extraction method, verification time, and status —
-  `complete-within-scope`, `partial`, `stale`, or `unknown`.
-- Every evidence-bearing source hash, including untracked sources. For a large
-  inventory, link per-decision manifest files rather than loading the whole inventory
-  into context.
-- Completed work, remaining work, blockers, and the exact next region to inspect.
-
-Save each completed decision and update its index and manifest before continuing. Mark
-an interrupted decision `partial`. After a context reset, resume from the checkpoint; do
-not repeat a repository-wide scan unless change evidence requires it. On a read-only
-filesystem, or where the caller forbids writing, return the proposed model text and state
-plainly that it was not persisted.
+A Mermaid diagram is worth adding to answers where the form is a graph or a wide table; `mage render` generates
+the readable page from the JSON, so do not hand-write a second copy. Conventions:
+[`../../inactive/self-communicate/drawing/diagrams.md`](../../inactive/self-communicate/drawing/diagrams.md).
 
 ## 5. Validate before relying on the model
+
+Run `mage validate` (schema, verdict and kind values, unique ids) and then `mage status`. Done when
+`validate` exits 0 and every claim you wrote is `current`. Then the semantic checks below, which the CLI
+cannot do.
 
 Once permission is declared, the claims a policy designer wants become checkable. Run
 the checks the question warrants, and name the ones you did not.
@@ -231,9 +215,9 @@ mechanism actually rejects violations.
 - State whether the model was created, reused, or refreshed. List the saved paths, the
   inspected scope, and the coverage left unfinished.
 - Hand other skills stable IDs, model paths, evidence, findings, and freshness. Read
-  [`../self-governance/SKILL.md`](../self-governance/SKILL.md),
-  [`../self-operations/SKILL.md`](../self-operations/SKILL.md), and
-  [`../self-communicate/SKILL.md`](../self-communicate/SKILL.md) before assuming their
+  [`../../inactive/self-governance/SKILL.md`](../../inactive/self-governance/SKILL.md),
+  [`../../inactive/self-operations/SKILL.md`](../../inactive/self-operations/SKILL.md), and
+  [`../../inactive/self-communicate/SKILL.md`](../../inactive/self-communicate/SKILL.md) before assuming their
   interfaces.
 - Derive subjects, conditions, and verdicts from the target repository. Do not transfer
   a policy from another project, and do not import a plausible rule set because it is
@@ -257,7 +241,7 @@ CHECK: a validator or gate rejects a case the model prohibits
 
 This skill produces a model and findings; it does not itself enforce the policy it
 represents. Deciding which declared rule deserves a control is an Alignment decision —
-[`../self-governance/alignment/repertoire.md`](../self-governance/alignment/repertoire.md).
+[`../../inactive/self-governance/alignment/repertoire.md`](../../inactive/self-governance/alignment/repertoire.md).
 
 A decision model is not a runtime firewall. Its internal checks hold the declaration,
 not the system; whether real calls stay on the declared edges is the correspondence this

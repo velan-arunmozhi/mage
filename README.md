@@ -4,6 +4,35 @@ A bootstrapped MAGE environment would attempt to externalize some of this knowle
 
 Our initial goal is to test whether this can be done efficiently on an existing codebase and whether the resulting representations improve agent performance.
 
+## Using mage in your repo
+
+Mage writes down what your agents keep re-deriving about your codebase (its structure, ownership, rules) as short claims in `.mage/`, and keeps those claims true as the code changes.
+
+```bash
+pip install mage        # or from a checkout: uv tool install .
+cd your-repo
+mage init
+```
+
+`mage init` is safe to re-run. It adds:
+
+- `.mage/`: `manifest.json` (which models are built, last verified revision) and a `README.md` explaining the folder. Model files such as `structural.json` appear when an agent first builds them.
+- `.agents/skills/`: the mage skills, including `mage-maintain`, the workflow agents follow.
+- `AGENTS.md`: a short plain-language section that tells any coding agent to use that workflow (created if absent); the same section is added to `CLAUDE.md` if the repository already has one.
+
+Six models are tracked: structural, ownership, behavioral, decision, provenance and measurement. Structural and ownership are built the first time an agent works in the repo; the others when a task needs them. Each is a JSON file (`.mage/<model>.json`) of claims, and each claim points at the lines of code that support it.
+
+Day to day:
+
+- `mage status` shows which claims still match the code (`--since REV` limits it to what a change touched, `--strict` is for CI).
+- `mage anchor FILE:START-END` produces the evidence an agent attaches to a claim.
+- `mage validate` checks the model files against their schemas.
+- `mage render` regenerates a readable Markdown page per model at `.mage/<model>/README.md`; `mage render --check` fails if a committed page is out of date.
+- `mage audit --sample 5` picks random current claims, with their code, for an agent to re-verify.
+- `mage propose`, `mage accept ID` and `mage reject ID --reason ...` are how rules (claims with authority `intended`) change: agents propose, an engineer decides. Direct edits to a rule are flagged by `mage status`.
+
+To catch commits that no agent was involved in, copy `templates/pre-commit.yaml` or `templates/mage-check.yml` into your repo; they run `mage validate`, `mage status --strict` and `mage render --check`. For the concepts, a glossary, the life of a claim, and how engineers review proposed rule changes, read [Keeping mage models true](docs/model-maintenance.md).
+
 ## Python environment
 
 The project uses uv to manage a shared `.venv` and locked dependencies. From the

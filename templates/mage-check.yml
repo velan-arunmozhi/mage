@@ -1,0 +1,48 @@
+# mage drift gate for GitHub Actions.
+#
+# How to enable this
+#   1. mage keeps machine-readable models of your code in .mage/. Each claim in
+#      them points at lines of code. If a commit changes those lines without
+#      updating the model, the claim goes stale. This workflow fails the check
+#      when that happens, so commits made without an agent can't silently
+#      let the models drift.
+#   2. Copy this file to .github/workflows/mage-check.yml in your repo.
+#   3. Replace MAGE_INSTALL below with how you install mage (for example
+#      `pip install git+https://github.com/<owner>/mage`).
+#   4. To make it block merges, mark the "mage" check as required in the
+#      branch protection settings. A red check means: run `mage status`
+#      locally, repair the listed claims (ask your agent), and push again.
+#      Exit codes: 0 ok, 1 findings, 2 malformed input.
+
+name: mage
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  mage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # mage uses git history to follow renamed files
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install mage
+        run: MAGE_INSTALL  # e.g. pip install git+https://github.com/<owner>/mage
+
+      - name: Validate model files
+        run: mage validate
+
+      - name: Check for stale claims
+        run: mage status --strict
+
+      # Fails when a generated Markdown view no longer matches its model.
+      # Fix with `mage render`, then commit the views.
+      - name: Check views are up to date
+        run: mage render --check

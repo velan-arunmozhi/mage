@@ -25,9 +25,9 @@ Structural modeling represents parts and permitted relationships. It is distinct
 - **Search and reading:** the raw repository facts a structural model is extracted from.
 
 The model family this skill instantiates is *structure and boundaries*, described in
-[`../self-governance/modeling/repertoire.md`](../self-governance/modeling/repertoire.md).
+[`../../inactive/self-governance/modeling/repertoire.md`](../../inactive/self-governance/modeling/repertoire.md).
 Two engineering moves apply most often: **make dependencies queryable** and **check
-correspondence** ([`../self-governance/modeling/moves.md`](../self-governance/modeling/moves.md)).
+correspondence** ([`../../inactive/self-governance/modeling/moves.md`](../../inactive/self-governance/modeling/moves.md)).
 
 ## Core rule
 
@@ -51,30 +51,22 @@ Do not build the whole picture because the question happens to span it.
 - Do not modify application code, add enforcement gates, or redesign the architecture during
   extraction unless that work was separately requested.
 
-## 2. Check saved models before extracting
+## 2. Check saved claims before extracting
 
-This repository keeps each authored model definition beside its skill, under
-`.agents/skills/<model>/SKILL.md`, and the models extracted from a specific repository under
-`.mage/`. Save structural slices to `.mage/structural/`, alongside `.mage/provenance.md`. Use
-a project's own location when it already has one. Keep these skill instructions separate from
-the repository-specific outputs they produce.
+The structural model lives in `.mage/structural.json` (a model card plus a list of claims; field descriptions in
+`schemas/structural.schema.json` in the mage package, enforced by `mage validate`).
+Skill instructions stay under `.agents/skills/<model>/`; the repository-specific model stays under `.mage/`.
+Use a project's own location only when it already has one.
 
-1. Read `index.md` first, then only the relevant subsystem files and their freshness metadata.
-2. Verify repository identity, requested scope, coverage, source anchors, and source changes.
-   File existence and timestamps do not establish freshness.
-3. Where Git is available, compare the saved revision with HEAD and inspect staged, unstaged,
-   deleted, renamed, and relevant untracked files. A matching commit does not establish
-   freshness in a dirty working tree.
-4. Compare saved content hashes for inspected source files. Check the recorded discovery roots
-   for new or deleted files and for changed manifests and registrations, which can introduce
-   components and relations. Without Git, use file inventories plus content hashes. When
-   verification is unavailable, mark freshness unknown and verify the relevant sources before
-   answering.
-5. Reuse verified, covered slices; refresh affected components and their relationships when
-   stale. Expand coverage only where the question requires it. Bootstrap missing slices without
-   overwriting unrelated or user-authored material.
-6. Treat an absent relationship outside inspected coverage as unknown, never as proof that no
-   dependency exists.
+1. Run `mage status --json`. It re-checks every anchor against the code, re-points anchors whose
+   code only moved, and marks changed code `stale` or `broken`. File existence, timestamps and a
+   matching commit do not establish freshness; anchors do.
+2. Reuse `current` claims. Repair `stale` and `broken` ones in the task's scope as
+   [`../mage-maintain/SKILL.md`](../mage-maintain/SKILL.md) describes. Expand coverage only where the question requires it,
+   and never overwrite unrelated or authored claims.
+3. Treat an absent relationship outside inspected coverage as unknown, never as proof that no
+   dependency exists. Check the recorded discovery roots (in the model card `scope`) for new or
+   deleted files, manifests and registrations, which can introduce components and relations.
 
 ## 3. Extract components, relationships, and boundaries
 
@@ -85,9 +77,9 @@ the repository-specific outputs they produce.
 - Give each entity a stable ID, preferably an existing canonical identifier; otherwise a
   documented qualified component name. Preserve IDs through renames once continuity is
   established, and record aliases.
-- Attach evidence to every entity and relationship: repository-relative path, symbol or
-  configuration key, and the relevant source hash. Line numbers are supplementary navigation
-  only; re-resolve anchors against current source.
+- Attach an evidence anchor to every observed relationship: repository-relative path, line range,
+  fingerprint, and the symbol or configuration key where one exists (all produced by `mage anchor`).
+  `mage status` re-resolves anchors against current source, so line numbers may shift safely.
 - Distinguish observed implementation, declared intent, and inference. Record unresolved
   dynamic imports, reflection, generated code, and indirect calls explicitly. Do not invent an
   edge to make a diagram look complete.
@@ -109,69 +101,67 @@ the repository-specific outputs they produce.
   bypasses, and exceptions only from authoritative project intent, with citations. Where intent
   is missing, say it is unspecified and label any recommendation as proposed.
 
-## 4. Save a small, navigable model
+## 4. Save the model as JSON claims
 
-Create these Markdown files using the contracts below. Adapt the names to an existing project
-convention and preserve the equivalent fields. Do not create an empty subsystem file.
+Write `.mage/structural.json`. Adapt it to an existing project convention only if one exists, and
+keep the same fields. Do not add a claim you have not inspected.
 
-### `index.md`
+```json
+{
+  "model": "structural",
+  "card": {
+    "question": "What are the major components, their responsibilities, and the boundaries between them?",
+    "scope": "src/ (backend); excludes tests and vendored code",
+    "exclusions": ["runtime behavior", "state transitions"]
+  },
+  "claims": [
+    {
+      "id": "structural.api--IMPORTS--services",
+      "model": "structural",
+      "kind": "IMPORTS",
+      "body": {"source": "api", "target": "services", "meaning": "handlers delegate business logic"},
+      "authority": "observed",
+      "status": "current",
+      "evidence": [{"path": "src/api/handlers.py", "start_line": 3, "end_line": 3, "snippet_hash": "<from mage anchor>"}],
+      "verified_rev": "<git rev-parse HEAD>"
+    }
+  ]
+}
+```
 
-A compact repository entry point, at most about 150 lines:
+- **One relationship per claim.** `kind` is one of the relation types in section 3; `body` has
+  `source` and `target` component ids and optional `meaning` and `facet`. Declare a component by its
+  `CONTAINS` claim from its parent and put its responsibility in `meaning`.
+- **Claim ids** are stable and unique across all models: `structural.<source>--<KIND>--<target>`
+  works. Keep an id through a rename and record the old name in `notes`.
+- **Evidence from the CLI.** Run `mage anchor <path>:<start>-<end> [--symbol NAME]` and paste its
+  output. Anchor the smallest lines that prove the claim: the import line, the call site, the
+  registration. Never compute a hash by hand.
+- **Authority.** Observed implementation is `observed` and needs at least one anchor. A sanctioned
+  interface, forbidden bypass or exception from authoritative project intent is an `intended` claim:
+  cite the document in `notes`, anchor it if a file states it, and leave `evidence` empty only when
+  nothing in the repository does. Where intent is missing, say it is unspecified; do not invent a rule.
+- **Inference.** Record dynamic imports, reflection and generated code as `notes` on the nearest
+  claim. Do not make an edge out of them.
+- **Coverage.** Set `models.structural.coverage` in `.mage/manifest.json` to `built`, or `partial`
+  with the next unresolved region in the model card `scope`. Save after each completed slice so a
+  context reset resumes from the file. On a read-only filesystem, return the JSON and say it was not saved.
 
-- Repository identity and model schema version (`1`).
-- Model card: engineering question, scope, represented property, quality attribute, deliberate
-  omissions. Follow the card used in
-  [`../measurement/SKILL.md`](../measurement/SKILL.md).
-- Component table: stable ID, responsibility, model-file link.
-- Cross-subsystem relationship summary with links to the supporting slices.
-- Coverage status: inspected regions, exclusions, unresolved regions.
-- Link to freshness metadata and the next work item.
-
-### `components/<subsystem-id>.md`
-
-One coherent subsystem or task slice per file:
-
-1. **Model card:** question, scope, property, quality attribute, omitted detail.
-2. **Entities:** `ID | Kind | Responsibility | Source anchor | Evidence status`.
-3. **Relationships:** `From ID | Type | To ID | Meaning/facet | Source anchor | Evidence status`.
-4. **Architectural intent:** `Rule ID | Permitted/forbidden relation | Authority | Observed conformance | Existing enforcement`.
-5. **Unknowns and coverage:** inspected paths, and unresolved or dynamic relations. An inferred
-   relation is not a verified fact; keep the two labeled apart.
-6. **Validation findings:** check, inspected domain, result, evidence, limitations.
-7. **Freshness:** link to this slice's entry in `manifest.md`.
-
-A small Mermaid diagram is worth adding where it clarifies a boundary. Generate it from the
-same entities and relationships, and keep the tables authoritative within the saved
-projection; diagram conventions live in
-[`../self-communicate/drawing/diagrams.md`](../self-communicate/drawing/diagrams.md). Do not
-copy whole source files into the model.
-
-### `manifest.md`
-
-Record enough to resume work and to detect drift:
-
-- Schema version, repository identity, extraction time in UTC, revision where available, and
-  dirty-worktree status.
-- Per slice: question and scope, discovery roots, relevant file inventory, inspected source
-  paths with content hashes, extraction method, verification time, and status —
-  `complete-within-scope`, `partial`, `stale`, or `unknown`.
-- Every evidence-bearing source hash, including untracked sources. For a large inventory, link
-  per-slice manifest files rather than loading the whole inventory into context.
-- Completed work, remaining work, blockers, and the exact next source or region to inspect.
-
-Save each completed slice and update its index and manifest before continuing. Mark an
-interrupted slice `partial`. After a context reset, resume from the checkpoint; do not repeat a
-repository-wide scan unless change evidence requires it. On a read-only filesystem, return the
-proposed model text and state plainly that it was not persisted.
+A small Mermaid diagram is worth adding to answers where it clarifies a boundary; `mage render`
+generates the readable pages from the JSON, so do not hand-write a second copy. Diagram conventions
+live in [`../../inactive/self-communicate/drawing/diagrams.md`](../../inactive/self-communicate/drawing/diagrams.md).
+Do not copy whole source files into the model.
 
 ## 5. Validate before relying on the model
 
-- Check unique IDs, defined relation types, existing edge endpoints, resolvable source anchors,
-  and valid index links.
+- Run `mage validate` (schema, relation types, unique ids) and then `mage status`. Done when
+  `validate` exits 0 and every claim you wrote is `current`.
+- Check that every `source` and `target` id appears in a `CONTAINS` claim or is a declared external
+  system, and that each claim's anchors resolve to the code that shows the relationship.
 - Reconcile derived declarations with their source inside the inspected domain. A disconnected
   node or an unexpectedly sparse edge set is a possible coverage gap, not automatically a defect.
-- Compare observed dependencies against documented architectural rules. Report confirmed
-  violations, conflicting intent, and unresolved cases separately.
+- Compare observed dependencies against `intended` claims. Report confirmed violations,
+  conflicting intent, and unresolved cases separately.
 - Inspect cycles only where they are relevant, and call one a violation only when an
   authoritative rule forbids it.
 - Separate the checks you executed from the checks you are suggesting. Report concrete evidence
@@ -186,16 +176,16 @@ proposed model text and state plainly that it was not persisted.
 - For a change-impact question, traverse the relevant incoming and outgoing relation types,
   separate direct impact from possible transitive impact, and name the traversal limits. Do not
   claim that every dependent is affected at runtime.
-- State whether the model was created, reused, or refreshed. List the saved paths, the
+- State whether the model was created, reused, or refreshed. List the saved paths (`.mage/structural.json`), the
   inspected scope, and the coverage left unfinished.
 - In a large repository, use a shallow component index and targeted slices rather than loading
   the entire model or codebase. Save progress before expanding scope. When a requested full map
   exceeds the available work budget, deliver a clearly partial checkpoint — not a claim of
   completion.
 - Hand other skills stable IDs, model paths, evidence, findings, and freshness. Read
-  [`../self-governance/SKILL.md`](../self-governance/SKILL.md),
-  [`../self-operations/SKILL.md`](../self-operations/SKILL.md), and
-  [`../self-communicate/SKILL.md`](../self-communicate/SKILL.md) before assuming their
+  [`../../inactive/self-governance/SKILL.md`](../../inactive/self-governance/SKILL.md),
+  [`../../inactive/self-operations/SKILL.md`](../../inactive/self-operations/SKILL.md), and
+  [`../../inactive/self-communicate/SKILL.md`](../../inactive/self-communicate/SKILL.md) before assuming their
   interfaces.
 - Derive component names, counts, and architecture from the target repository. Do not transfer
   assumptions from another project.
@@ -217,4 +207,4 @@ CHECK: a boundary lint or admission gate rejects a crossing with no sanctioning 
 Describe an architectural rule as enforced only where a mechanism actually rejects violations.
 This skill produces a model and findings; it does not itself enforce the architecture it
 represents. Deciding which declared boundary deserves a control is an Alignment decision —
-[`../self-governance/alignment/repertoire.md`](../self-governance/alignment/repertoire.md).
+[`../../inactive/self-governance/alignment/repertoire.md`](../../inactive/self-governance/alignment/repertoire.md).

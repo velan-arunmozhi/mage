@@ -36,10 +36,9 @@ timed expiry, establish how it ends and how obsolete actions are distinguished.
 - Find the authoritative protocol or requirements before deciding what should hold.
   Source describes implementation; it does not automatically establish intended policy.
   Separate authored intent, derived implementation, observations, and inference.
-- Read relevant saved models before extracting again. Verify scope, coverage, source
-  anchors, and source hashes, including relevant staged, unstaged, deleted, renamed,
-  and untracked changes. File existence or an unchanged commit does not establish
-  freshness. Refresh affected facts and preserve unrelated or authored content.
+- Read the saved claims in `.mage/ownership.json` before extracting again, and run
+  `mage status --json` to see which are stale. File existence or an unchanged commit does not
+  establish freshness; anchors do. Refresh affected claims and preserve unrelated or authored ones.
 - Use available model providers or inspect the smallest relevant source/configuration
   slice. Do not assume an adapter exists because another skill describes its interface.
   Keep source, authority, freshness, evidence, and conflicts explicit.
@@ -135,22 +134,49 @@ the intended protocol is correct.
 A lease can enable recovery without authorizing repetition of a consequential effect.
 Inspect any separate publication, payment, or completion admission condition. A model,
 validator, or recommended gate does not itself enforce production ownership. Hand
-mechanism selection to [Alignment](../self-governance/alignment/repertoire.md), naming
+mechanism selection to [Alignment](../../inactive/self-governance/alignment/repertoire.md), naming
 the obligation, authority, evidence, and enforcement gap. Do not install controls or
 perform a live claim change as a side effect of modeling.
 
 ## 5. Save the useful slice and hand off findings
 
-Use the project's model location; otherwise save a scoped Markdown model to
-`.mage/ownership/<scope-id>.md`. Keep system-specific outputs outside this skill.
-An index is useful when several slices need navigation, not a prerequisite for one.
+Save the model as JSON claims in `.mage/ownership.json`: a model card (question, scope,
+exclusions) plus one claim per fact. Every field is documented in
+`schemas/ownership.schema.json` in the mage package; run
+`mage validate` to check it.
 
-Retain the engineering question, scope and omissions, canonical identities, claim
-semantics, applicable operations, properties and assumptions, source/observation
-evidence and freshness, analysis limits, actual enforcement status, and unknowns.
-Preserve unresolved authority conflicts. Mark partial coverage and the next unresolved
-question. State whether the slice was created, reused, or refreshed; on a read-only
-task return its contents without claiming it was saved.
+```json
+{
+  "id": "ownership.lease--release-needs-current-grant",
+  "model": "ownership",
+  "kind": "OPERATION",
+  "body": {"resource": "job-lease", "operation": "release",
+           "statement": "release succeeds only when the presented generation equals the stored one",
+           "guard": "generation == lease.generation"},
+  "authority": "observed",
+  "status": "current",
+  "evidence": [{"path": "src/lease.py", "start_line": 42, "end_line": 47, "snippet_hash": "<from mage anchor>"}],
+  "verified_rev": "<git rev-parse HEAD>"
+}
+```
+
+- **Kinds.** `RESOURCE` (what can be owned, who may hold it), `GRANT` (token, generation, lifetime),
+  `OPERATION` (acquire, release, transfer, expire or reclaim, with its guard), `PROPERTY` (a safety
+  or liveness condition; set `property_type`), `ENFORCEMENT` (the mechanism that actually rejects
+  stale actions). Reuse structural component ids for `resource` and `holder`.
+- **Evidence.** Produce every anchor with `mage anchor <path>:<start>-<end>`; never hash by hand.
+  Anchor the comparison, the protected mutation and the expiry check, not the whole file.
+- **Authority.** What the code does is `observed`. A rule from a protocol or requirement document
+  (for example "at most one valid grant per resource") is `intended`, with the document named in
+  `notes`; an intended claim may have empty evidence. Do not rewrite an intended claim to match
+  code; a mismatch is a finding. Never record a holder snapshot as current ownership; a source
+  anchor cannot make an observation current.
+- **Coverage.** Set `models.ownership.coverage` in `.mage/manifest.json` to `built` or `partial`,
+  naming the next unresolved question in the card `scope`. State whether the slice was created,
+  reused, or refreshed; on a read-only task return the JSON without claiming it was saved.
+- **Reuse.** Run `mage status --json` before extracting and repair stale claims in scope as
+  [`../mage-maintain/SKILL.md`](../mage-maintain/SKILL.md) describes. Retain assumptions, analysis
+  limits and enforcement status in `notes` on the claims they qualify.
 
 Return the answer with its evidence and consequential unknowns. Use the other models
 for the facts they own:

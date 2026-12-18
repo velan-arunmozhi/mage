@@ -135,6 +135,39 @@ Exit codes describe the calculation, not whether a system should be admitted:
 Keep outside-bound results visible. Do not install a production gate or change a
 response policy as a side effect of measuring.
 
+### Claims over the bundle
+
+The bundle stays the source of truth for definitions, observations, references and comparisons; the
+`scripts/measure.py` workflow above is unchanged. To make measurement take part in model maintenance, also write
+`.mage/measurement.json` (a model card plus claims; fields documented in `schemas/measurement.schema.json` in the
+mage package, checked by `mage validate`). Each claim indexes one bundle record and never copies its numbers:
+
+```json
+{
+  "id": "measurement.efficiency.duration",
+  "model": "measurement",
+  "kind": "DEFINITION",
+  "body": {"bundle": ".mage/measurement/pilot/bundle.json", "record_id": "efficiency.duration",
+           "statement": "wall-clock seconds per run, lower is better", "unit": "seconds"},
+  "authority": "observed",
+  "status": "current",
+  "evidence": [{"path": ".mage/measurement/pilot/bundle.json", "start_line": 5, "end_line": 40, "snippet_hash": "<from mage anchor>"}],
+  "verified_rev": "<git rev-parse HEAD>"
+}
+```
+
+- **Kinds.** `DEFINITION` (a bundle `definitions[].id`), `REFERENCE` (a `references[].id`, the declared baseline or
+  bound), `COMPARISON` (a `comparisons[].id`). Observations are not claims: they are run data, and a result is
+  produced by `measure.py`, not asserted.
+- **Anchors.** Anchor the record's lines in `bundle.json` with `mage anchor`. Editing the bundle then marks the
+  claim `stale`, which is the cue to re-run `measure.py` and re-read the record. A reference is `intended` when it
+  states a declared threshold from the study protocol (name it in `notes`); a threshold nobody declared stays
+  unknown and gets no claim.
+- **Both gates.** `mage validate` checks the claim file's shape; `measure.py` still checks the bundle's arithmetic and
+  controls. Passing one says nothing about the other, and neither authenticates the observed values.
+- **Coverage.** Set `models.measurement.coverage` in `.mage/manifest.json` to `built` or `partial`, then run
+  `mage render`.
+
 ## Preserve the measurement invariants
 
 1. Compare compatible definitions, canonical units, scopes, windows, filters,

@@ -1,3 +1,10 @@
+"""Renderer for model to Mermaid classDiagram.
+
+The diagram is a committed, deterministic projection of the model: first
+line carries '%% generated-from: <model_sha>' (Mermaid ignores comments).
+Components and relations are sorted to guarantee byte-stability. IDs map
+to valid class names by replacing chars outside [A-Za-z0-9_-] with '_'.
+"""
 from model_loader import model_hash
 import re
 
